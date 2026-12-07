@@ -1,0 +1,670 @@
+# OmniOps AI — Master PRD
+
+| | |
+|---|---|
+| **Document** | OmniOps AI Master Product Requirements Document (living master) |
+| **Version** | 5.0-draft |
+| **Status** | Draft for review — not yet approved |
+| **Date** | 3 December 2026 |
+| **Owners** | TBD (product, architecture, governance) |
+| **Supersedes** | PRD v3.0 and PRD v4.0 (both retained unchanged in `docs/prd/archive/`) |
+| **Implemented by** | `docs/architecture`, `docs/hld`, `docs/lld`, `docs/agentic-operations`, `docs/technical-specifications` (each must cite the requirement IDs below) |
+
+## How to read and maintain this document
+
+- **This is the single requirement source.** v3.0 and v4.0 are historical snapshots. Nothing in them applies unless it appears here (see `docs/prd/reviews/PRD-REVIEW.md` for the carry-forward matrix).
+- **Normative words.** MUST / MUST NOT are mandatory. SHOULD is expected unless a documented reason exists. MAY is optional.
+- **Requirement IDs** are stable (`GOV-004`). IDs are never reused or renumbered. A removed requirement is marked `Withdrawn` with a reason, not deleted.
+- **Source column.** `v3` / `v4` = carried forward from that PRD (section number follows). `v3+v4` = both agree. **`NEW`** = introduced by the consolidation review; it is a proposal and needs sign-off before it is treated as baseline.
+- **Decisions.** Anything unresolved points to a `DEC-nn` entry in section 19. A requirement that depends on a decision states the proposed default.
+- **Change control.** See section 20. Release snapshots are git tags (`prd-v5.0`), which gives the immutability v3.0 and v4.0 required without freezing the working file.
+
+---
+
+## 1. Product vision, outcomes and scope
+
+OmniOps AI is an enterprise intelligence and governance control plane for AIOps, FinOps, asset lifecycle governance and proactive engineering intelligence. It keeps an evidence-backed view of the technology estate current, detects material change, investigates within bounded scopes, prepares recommendations and delivers actionable updates to the right people, while keeping consequential changes under human authority.
+
+**Product outcome.** Customers should not need to open the dashboard to learn that something important changed.
+
+**Differentiators.** Usability first (a consumer-grade analytical experience with zero-code configuration); SaaS and fully self-hosted BYOC from one codebase; evidence provenance and confidence; customizable dashboards; proactive engineering review; transparent agent operations; strict human authority.
+
+**Scope boundary (v3 §1).** OmniOps is an intelligence, governance and workflow control plane. It is not an unrestricted production automation agent.
+
+### 1.1 In scope
+
+Discovery and inventory; evidence and confidence; relationships and topology; health and incident investigation; FinOps intelligence; stale-asset governance; AI engineering review with human-gated code-only PRs; approvals; agent operations visibility; reporting and notifications; integration management; SaaS and BYOC deployment.
+
+### 1.2 Out of scope (NEW)
+
+| ID | Out of scope |
+|---|---|
+| SCP-001 | Autonomous infrastructure change, resizing, deletion, quarantine or live policy activation by any agent |
+| SCP-002 | Executing merge, deployment or rollback (customer CI/CD and repository policy own execution) |
+| SCP-003 | Executing decommissioning (pending DEC-06; in no case available to AI execution) |
+| SCP-004 | Replacing customer IdP, CI/CD, ticketing or observability systems |
+| SCP-005 | Any compliance certification claim before it is independently obtained |
+
+### 1.3 Success measures (NEW — targets set under DEC-10)
+
+Definitions are fixed now so targets can be set later. No numeric target is claimed in this document.
+
+| ID | Measure | Definition |
+|---|---|---|
+| MET-001 | Discovery completeness | Share of in-scope assets discovered versus an agreed reference baseline per tenant |
+| MET-002 | Ownership coverage | Share of assets with an assigned owner |
+| MET-003 | Evidence freshness | Share of assets whose evidence is inside the configured freshness window |
+| MET-004 | Change-to-visibility latency | Time from a source change to its appearance in OmniOps |
+| MET-005 | Governance cycle time | Median time from stale initiation to decision |
+| MET-006 | Unsupported-claim rate | Share of findings failing evidence-reference validation |
+| MET-007 | Agent reliability | Run success, partial and failure rates per agent |
+| MET-008 | Gate integrity | Count of consequential transitions without a valid approval (invariant: zero) |
+| MET-009 | Time to first insight | Time from connecting a first source to a usable inventory view |
+| MET-010 | Task success and effort | Usability benchmark task completion and time on the top ten user tasks (section 12.4) |
+
+---
+
+## 2. Principles and non-negotiable guardrails
+
+| ID | Requirement | Src |
+|---|---|---|
+| PRN-001 | **Evidence before conclusions.** Every material finding MUST carry source provenance, observed and ingested timestamps, freshness, coverage window, confidence, limitations and an evidence summary. | v3+v4 §2 |
+| PRN-002 | **Unknown is not negative.** Missing telemetry or incomplete coverage MUST be shown as unknown, never as proof of inactivity or safety. | v3+v4 |
+| PRN-003 | **Bounded agents.** Every agent has declared purpose, version, tools, tenant and data scope, trigger, budget, timeout, retry policy, output schema and stop conditions. | v4 §2 |
+| PRN-004 | **Separate collection from reasoning.** Connectors collect facts; agents interpret approved facts. Agent conclusions never replace source evidence. | v4 §2 |
+| PRN-005 | **Human authority.** Agents MUST NOT delete assets, change live infrastructure, change resource scale, apply live policy, merge code, deploy or execute rollback. | v3+v4 |
+| PRN-006 | **Separate code gates.** PR creation, repository review and merge, deployment approval, CI/CD deployment and post-deployment observation are separate events. A later gate MUST NOT be inferred from an earlier approval. | v3 §6, v4 §2 |
+| PRN-007 | **Stale is governance-only.** Stale classification MUST NOT stop, modify, quarantine, scale, delete or decommission an asset. | v3+v4 |
+| PRN-008 | **Exact approvals.** An approval binds to the exact action, target, parameters, payload hash, evidence snapshot and expiry. A material change invalidates it. | v3+v4 |
+| PRN-009 | **Deterministic authorization.** AI output MUST NOT authorize a state transition. A deterministic policy service validates actor, target, action, payload hash, evidence snapshot, role and scope, expiry and separation of duties. Enforcement is server-side; UI visibility is not authorization. | v3+v4 |
+| PRN-010 | **Tenant isolation** applies to identity, credentials, inventory, graph traversal, analytics, agent context, vector retrieval, files, schedules, notifications, queues, caches and audit. | v3+v4 |
+| PRN-011 | **No fabricated proof.** No invented customers, testimonials, certifications, benchmarks, savings, uptime or production outcomes. | v3+v4 |
+| PRN-012 | **Prototype data is visibly labelled SAMPLE** on every screen at every viewport size. | v3+v4; size clause NEW |
+| PRN-013 | **Potential and realized savings are distinct** measures with distinct records. | v3+v4 |
+| PRN-014 | **No autonomy claim without proof.** A capability is called autonomous only if its allowed actions, credentials, approvals, expiry, audit, idempotency and recovery behavior are documented and tested. | v3 §17 |
+| PRN-015 | **Asset state and governance classification are separate concepts.** A stale label is not a lifecycle state. | v3 App. A |
+
+---
+
+## 3. Personas and access model
+
+### 3.1 Personas
+
+Executive sponsor; platform engineering; SRE/operations; engineering manager; FinOps analyst; security/governance; service and asset owner; integration administrator; agent operations administrator; approver; auditor.
+
+### 3.2 Roles (stale-governance tiers)
+
+| Role | May do | May NOT do | Src |
+|---|---|---|---|
+| **L1** | Read-only operational visibility within scope; inspect records and evidence | Mark stale, protect, approve | v3 §3 |
+| **L2** | L1 plus broader triage visibility. *Distinct permissions beyond visibility to be defined — DEC-02* | Mark stale, protect, approve | v3 §3 |
+| **L3** | Initiate stale classification; mark Not Stale / Protect | Approve stale classification | v3 §3 |
+| **L4** | Initiate stale classification; mark Not Stale / Protect. *Difference from L3 to be defined or tiers merged — DEC-02* | Approve stale classification | v3 §3 |
+| **L5** | Initiate; mark Not Stale / Protect; **approve** stale classification. An L5 initiator needs a different L5 approver | Approve own request | v3 §3 |
+
+| ID | Requirement | Src |
+|---|---|---|
+| ROL-001 | General platform permissions MUST be RBAC plus scoped attributes: tenant, business unit, environment, account, subscription, project, repository, resource type. | v3+v4 |
+| ROL-002 | Enterprise IdP groups map to OmniOps roles; no hard-coded job-title assumptions. | v3 §3 |
+| ROL-003 | Every agent run executes under a service identity with a narrow, auditable tool grant. Agent permissions are NOT inherited from a user who views a run. Human actions are attributed to the human. | v4 §3 |
+| ROL-004 | Only authorized administrators enable agent definitions, configure credentials, widen scopes, change schedules or publish tenant-wide defaults. Users subscribe to reports within their access scope. | v4 §3 |
+| ROL-005 | **Auditor** is a read-only role over audit events, decision histories and evidence within scope, with export. It has no mutation rights. | NEW (persona was undefined) |
+| ROL-006 | Break-glass access MUST be time-limited, justified and audited. It MUST NOT bypass separation of duties, approval binding or any gate in PRN-005 and PRN-006. | v3 §13; bypass limit NEW |
+| ROL-007 | Access reviews are periodic and reportable. | v3 §13 |
+| ROL-008 | L1/L2 mutation attempts on stale governance MUST be denied server-side. | v3 §15 |
+
+---
+
+## 4. Inventory and evidence
+
+| ID | Requirement | Src |
+|---|---|---|
+| INV-001 | Unified, normalized inventory across cloud accounts, Kubernetes, databases, queues, repositories, observability systems, SaaS and supported infrastructure sources. | v3+v4 |
+| INV-002 | Each asset has stable identity, type, owner, environment, criticality, region, tags, cost, dependencies and evidence. | v3 §4 |
+| INV-003 | Initial discovery is a full scan. Later runs are incremental with source checkpoints. | v4 §5 |
+| INV-004 | Periodic full reconciliation detects missed events, deleted or renamed resources and connector drift. Reconciliation semantics are explicit per connector; **absence from one incomplete scan MUST NOT imply deletion.** | v4 §5 |
+| INV-005 | Incremental updates MUST NOT create duplicate records. | v4 §14 |
+| INV-006 | Protected assets remain visible in inventory and audit history. | v3 §4 |
+| INV-007 | **Inventory by asset type.** The inventory has an "All assets" view and a separate tab per asset type (at least: Git repositories, Kubernetes, compute, databases, object storage, jobs, Kafka, network, caches). Each tab shows the columns that matter for that type (for example, Kafka: brokers, partitions, consumer lag; databases: engine, version, storage, role, replicas; Git repositories: language, last commit, open pull requests, branch protection). Each tab shows a count. New asset types are added by configuration, not by redesign. | NEW (user-directed) |
+| INV-008 | Asset types are data, not code: the built-in types (repositories, Kubernetes, databases, Kafka, caches, storage, network, jobs, compute) are defined with the same mechanism as user-defined types (DAT-012), so adding a type needs no release. | NEW |
+| EVD-001 | Evidence observation stores: source, source object ID, connector version, collection run, observed and ingested times, validity and freshness, coverage window, confidence, raw reference or payload hash, normalized interpretation, transformation version, limitations. | v3 §4 + LLD |
+| EVD-002 | The model MUST support contradictory evidence and explain why it changes confidence. | v3 §4 |
+| EVD-003 | Confidence MUST account for coverage and freshness. | v3 App. A |
+| EVD-004 | Evidence is immutable; corrections create new observations. Redaction and deletion for retention or privacy obligations use a defined tombstone or crypto-erase mechanism that preserves audit integrity (DEC-13). | v4 §9 + LLD; mechanism NEW |
+| EVD-005 | Inferred relationships show confidence and provenance and are never silently treated as authoritative. | v4 §4 |
+| EVD-006 | Every connector and key data domain displays: last successful collection, expected next run, observed source timestamp, coverage, and any lag or error. The UI MUST show observed freshness, never imply schedule equals freshness. | v4 §5, §14 |
+| EVD-007 | Partial source failure MUST be shown as partial or unknown coverage, never as complete. | v4 §5 |
+| EVD-008 | Coverage state (`COMPLETE`, `PARTIAL`, `UNKNOWN`) is recorded separately from governance classification. | NEW |
+
+---
+
+## 5. Stale governance
+
+### 5.1 Rules
+
+| ID | Requirement | Src |
+|---|---|---|
+| GOV-001 | L3, L4 and L5 may initiate a stale classification with a reason and evidence; the system creates a pending request. | v3 §4 |
+| GOV-002 | A distinct L5 approves or rejects. On approval the asset receives the Stale label and becomes an approved stale candidate. The underlying resource is untouched. | v3 §4 |
+| GOV-003 | Self-approval is always rejected by the API and workflow engine, not merely hidden. An L5 initiator requires a different L5 approver. | v3 §4 |
+| GOV-004 | If fewer than two eligible L5 approvers exist in the asset's scope, an L5-initiated request MUST be blocked with an explanation and an administrator alert. There is no bypass, including break-glass. | **NEW** (deadlock otherwise) |
+| GOV-005 | **Not Stale / Protect:** L3+ may mark an asset Not Stale / Protect with mandatory justification. This removes it from stale candidates and potential-savings calculations, records actor, time and reason, and applies a suppression lock that excludes the asset from automated stale scans. | v3+v4 |
+| GOV-006 | **Unlock:** a protected asset re-enters assessment only after an explicit unlock by an authorized user with justification. Proposed authority: L5 (DEC-01). | v3+v4; authority NEW |
+| GOV-007 | Reassessment creates a new evidence snapshot and a new decision. Prior decisions remain immutable. | v3 §4 |
+| GOV-008 | **Rejection:** the decision is recorded and the asset returns to `CANDIDATE`. Re-initiation requires a new evidence snapshot. | NEW |
+| GOV-009 | **Expiry:** a request that expires moves to `EXPIRED`, the asset returns to its prior state, and the initiator is notified. | NEW |
+| GOV-010 | **Revocation:** an L5 may revoke an `APPROVED_STALE` classification with justification; potential savings are removed and a new decision is recorded. | NEW |
+| GOV-011 | Initiating or approving stale classification for an asset with `PARTIAL` or `UNKNOWN` coverage requires an explicit acknowledgement of the gap, shown to the approver. | NEW |
+| GOV-012 | Governance reporting shows protections by actor, protection age, and potential savings excluded by protection, so protection cannot be used silently. | NEW |
+| GOV-013 | No observed traffic, missing logs or incomplete coverage can alone establish that an asset is safe to decommission. Account for batch, scheduled, seasonal, DR, standby and infrequent workloads. | v3 §4 |
+| GOV-014 | The Stale Evidence Assessment Agent only recommends candidates. It cannot classify an asset stale, protect, or bypass L5 approval. | v4 §4 |
+| GOV-015 | Governance views never present a stage that implies assets are being deleted. | v3 §7 |
+
+### 5.2 State model (NEW — reconciles v3.0, v4.0 and LLD)
+
+| State | Meaning | Entered by | Leaves by |
+|---|---|---|---|
+| `UNASSESSED` | No assessment yet | Default | Agent recommendation → `CANDIDATE` |
+| `CANDIDATE` | Recommended or returned for assessment | Agent recommendation; rejection; expiry; unlock | Initiate → `PENDING_L5_APPROVAL`; Protect → `PROTECTED_NOT_STALE` |
+| `PENDING_L5_APPROVAL` | Awaiting independent L5 | L3/L4/L5 initiation | Approve → `APPROVED_STALE`; reject or expiry → `CANDIDATE`; withdraw → `CANDIDATE` |
+| `APPROVED_STALE` | Governance label applied; savings estimate eligible | L5 approval | Revoke → `CANDIDATE`; Protect → `PROTECTED_NOT_STALE` |
+| `PROTECTED_NOT_STALE` | Suppressed from scans and savings | L3+ protect | Authorized unlock → `CANDIDATE` |
+
+Coverage (`COMPLETE` / `PARTIAL` / `UNKNOWN`) is a separate attribute and never a state in this table. No transition calls an infrastructure API.
+
+---
+
+## 6. Financial intelligence
+
+| ID | Requirement | Src |
+|---|---|---|
+| FIN-001 | **Total asset cost:** observed or allocated cost for a scope and period, with source, currency, allocation method and coverage. | v3 §5 |
+| FIN-002 | **Potential savings** are estimates associated only with L5-approved stale classifications. An estimate states rate source, period, currency, assumptions and confidence. It is not cash saved. | v3+v4; fields from LLD, promoted |
+| FIN-003 | **Realized savings** require verified decommissioning through a separately governed workflow and a billing-confirmed reduction over an agreed measurement window. | v3+v4 |
+| FIN-004 | **Protected asset cost** is visible for transparency and excluded from potential savings. | v3 §5 |
+| FIN-005 | Potential and realized savings are separate records (`SavingsOpportunity`, `RealizedSavingsLedgerEntry`). A stale label alone never creates realized savings; no agent may write the realized ledger. | v3 §11, §15 |
+| FIN-006 | Decommissioning is separate from stale classification. If in product scope it is a distinct workflow with eligibility, impact analysis, approvals, execution controls, rollback strategy and billing verification (DEC-06). | v3 §5 |
+| FIN-007 | Normalize spend to a consistent cost model (FOCUS-compatible where available), preserving source fields and allocation lineage, and distinguishing actual, amortized, blended, list and estimated cost. | v3 §5 |
+| FIN-008 | The FinOps Intelligence Agent distinguishes observed spend, allocated cost, estimates, potential savings and verified realized savings. It detects anomalies, allocation gaps and trends and prepares forecasts. | v4 §4 |
+| FIN-009 | Until DEC-06 is decided, any realized-savings figure shown anywhere MUST name its verification source or be labelled SAMPLE. | NEW |
+
+---
+
+## 7. AI engineering review and recommendations
+
+| ID | Requirement | Src |
+|---|---|---|
+| ENG-001 | Reviews cover code, pull requests, dependencies, security findings, API and architecture patterns, database configuration, Kafka settings, Kubernetes manifests, cloud configuration, IaC and policy-as-code, scoped by tenant and repository or environment. | v3 §6 |
+| ENG-002 | A recommendation records: category, severity, affected asset or repository, evidence, confidence, impact, rationale, proposed change, test strategy, owner, status, created and updated times, expiry. | v3 §6 |
+| ENG-003 | Remediation stages: identify and explain; structured recommendation; human approves PR creation; AI creates a code-only PR with tests and explanation; human review and repository policy approve and merge; separate human deployment approval; existing CI/CD deploys; OmniOps observes post-deployment health. | v3 §6 |
+| ENG-004 | PR creation is an external side effect requiring a distinct approval bound to repository, branch, change set, tests and expiry. A material diff change invalidates the approval. The PR is code-only. | v4 §6 |
+| ENG-005 | Merge, deployment and rollback follow customer repository, CI/CD and operations policy. OmniOps records status and evidence and MUST NOT impersonate their approvals. | v4 §6 |
+| ENG-006 | **Deployment approval gate.** OmniOps MAY record a human deployment approval as a gate bound to the release artifact and evidence. That record never substitutes for customer CI/CD protection rules. Proposed default pending DEC-04. | NEW (v3 and v4 conflicted) |
+| ENG-007 | Approval roles for PR creation, merge and deployment map to customer repository and CI/CD protection rules, not to L1–L5 (DEC-03). | v3+v4 §16 |
+| ENG-008 | OmniOps may detect regressions and recommend rollback with evidence; it cannot execute it. | v3+v4 |
+| ENG-009 | Policy-as-code review may propose an improved version through the same PR gates. It MUST NOT apply or activate live policy. | v3+v4 |
+| ENG-010 | Non-code recommendations are advisory with owner, rationale, expected impact and acknowledgement. Execution status is never fabricated. | v3 §6 |
+| ENG-011 | Review queues show evidence, confidence, impact, scope, proposed action, agent and version, data freshness, risks, affected services and required approver policy. Users can accept, reject, defer, request more evidence or assign an owner. | v4 §6 |
+| ENG-012 | The Health & Incident agent does not claim a fix was applied unless independently verified. | v4 §4 |
+
+---
+
+## 8. Agent ecosystem
+
+| ID | Requirement | Src |
+|---|---|---|
+| AGT-001 | **Discovery & Inventory:** read-only discovery across connected sources; identifiers, tags, owners, environments, regions, configuration metadata and coverage. | v4 §4 |
+| AGT-002 | **Relationship & Topology:** proposes service, dependency, ownership and data-flow relationships with confidence and provenance. | v4 §4 |
+| AGT-003 | **Change & Drift:** consumes events or incremental polling; records new, changed, missing or drifted resources as evidence-backed change records. | v4 §4 |
+| AGT-004 | **Health & Incident Investigation:** correlates logs, metrics, traces, deploys, incidents and topology into investigation summaries and next steps. | v4 §4 |
+| AGT-005 | **FinOps Intelligence:** see FIN-008. | v4 §4 |
+| AGT-006 | **AI Engineering Review:** reviews authorized repositories and configuration; proposes changes; PR creation needs human approval. | v4 §4 |
+| AGT-007 | **Stale Evidence Assessment:** gathers usage, ownership, dependency, schedule, backup/DR and telemetry-coverage evidence; calculates confidence; recommends candidates only. | v4 §4 |
+| AGT-008 | **Security & Policy Review:** reviews findings and policy-as-code in approved read scopes; cannot activate or apply live policy. | v4 §4 |
+| AGT-009 | **Reporting & Digest:** compiles digests and reminders using only data the recipient may see. | v4 §4 |
+| AGT-010 | The agent catalog shows purpose, version, status, owner, data sources, scopes, permissions, triggers, schedule, last and next run, run health, model and tool dependencies, and current limitations. | v4 §4 |
+| AGT-011 | Agent definitions are versioned and reviewed before activation. A change to tools, prompts, model, data scope, output schema, schedule or action permissions creates a new version and an audit event. | v4 §6 |
+| AGT-012 | Default access is read-only. An agent cannot expand its own scope or grant permissions. | v4 §2 |
+
+---
+
+## 9. Background jobs, schedules and triggers
+
+| ID | Requirement | Src |
+|---|---|---|
+| JOB-001 | Support event-driven, scheduled, manual and dependency-triggered runs. Prefer events where a source offers reliable webhooks or streams; polling is source-rate-limited. | v4 §5 |
+| JOB-002 | Default cadence (tenant-tunable, not guarantees): see Appendix A. | v4 §5, App. A |
+| JOB-003 | Schedules support timezone-aware recurrence, blackout windows, business hours, quiet hours, maintenance windows, per-connector rate limits, concurrency limits, retry and backoff, run timeout, pause and resume, and manual run. Schedule changes are audited. | v4 §5 |
+| JOB-004 | Every job has a durable run record: states, times, trigger, actor or service identity, agent version, model and tool versions, scope, checkpoint, input and evidence references, output artifacts, usage and cost, retry history, errors, correlation IDs. | v4 §5 |
+| JOB-005 | **Unified run states:** `QUEUED`, `AUTHORIZING`, `RUNNING`, `VALIDATING`, `SUCCEEDED`, `PARTIAL`, `FAILED`, `SKIPPED`, `RETRY_WAIT`, `PAUSED`, `CANCEL_REQUESTED`, `CANCELLED`, `TIMED_OUT`, `DEAD_LETTERED`. (`PARTIAL` and `SKIPPED` were in v4.0 but missing from the LLD.) | NEW (reconciliation) |
+| JOB-006 | Runs are idempotent where possible; long jobs use durable orchestration, persisted checkpoints and bounded retries. | v4 §5 |
+| JOB-007 | Poison messages go to a dead-letter path with controlled replay. Cancellation stops future steps safely and does not undo external actions. | v4 §5 |
+| JOB-008 | Dependency chains (collect → normalize → analyze → notify) have explicit inputs, outputs, timeouts and failure behavior. | v4 §5 |
+| JOB-009 | Stale reassessment: weekly full reassessment; daily candidate refresh only where sufficient new evidence exists. (v4.0 gave three overlapping cadences.) | NEW (resolution) |
+| JOB-010 | Self-hosted and BYOC schedules continue or degrade in a documented, testable way when the control plane or model provider is unavailable (DEC-09). | v4 §10, testability NEW |
+| JOB-011 | **Incremental collection.** Every collector keeps a per-source, per-scope **watermark**: the source-side timestamp, change token or cursor up to which data was read successfully. A run reads only changes after the watermark. | NEW (user-directed) |
+| JOB-012 | **First run is a full read.** With no watermark (new source, new scope, or reset), the collector reads everything, in pages, with persisted checkpoints (JOB-006). Coverage stays PARTIAL until the full read completes. | NEW (user-directed) |
+| JOB-013 | The watermark advances only when a run (or a source within it) completes successfully, and only to the newest timestamp actually read, not to the run's clock time. A failed, cancelled or timed-out run leaves it unchanged. On PARTIAL, only completed sources advance. | NEW |
+| JOB-014 | Each incremental read overlaps the watermark by a configurable window (default 5 minutes) and de-duplicates by stable ID and version, so late-arriving data is not lost and repeated reads are idempotent. | NEW |
+| JOB-015 | Incremental runs cannot see deletions or permission changes for sources without change feeds. A scheduled **full reconciliation** (default weekly, per source, tenant-tunable) and a manual "Run full read" action cover this. Assets not seen in a full reconciliation are marked missing, never deleted. | NEW |
+| JOB-016 | The run record states the collection mode (full or incremental), the watermark it read from and the one it reached. Resetting a watermark is an audited admin action. Sources that offer events or change feeds are preferred over timestamp polling (JOB-001). | NEW |
+| JOB-017 | **Manual rerun to resolve discrepancies.** An authorized person (agent operations administrator, or the owner of the source scope) can re-run any collector on demand, choosing: retry from the current watermark; re-read from an earlier time they choose; or a full read. A reason is required and stored in the run record and audit log. | NEW (user-directed) |
+| JOB-018 | A manual rerun is read-only, idempotent (JOB-014) and obeys source rate limits, concurrency locks and blackout windows unless an administrator overrides a blackout with a recorded reason. It never deletes anything; unseen assets are marked missing (JOB-015). The UI warns about expected duration and API quota before a full read. | NEW |
+| JOB-019 | A rerun cannot move a watermark backwards permanently. On success the watermark becomes the newest timestamp read (JOB-013). Evidence replaced by a rerun keeps its previous version so a discrepancy can be investigated and explained; if a rerun changes a stale candidate's evidence, any pending approval for it is invalidated and must be re-requested (GOV hash binding). | NEW |
+| JOB-020 | **Run logs in the UI.** Every run, and every attempt within it, has logs that authorized users can read in the product without access to infrastructure: time offset, level (info, warning, error), step, message, correlation ID. Failures show the failing step and error first. Users can filter by level and download the logs. | NEW (user-directed) |
+| JOB-021 | Logs follow the same scope permissions as the run record. Secrets and personal data are redacted before storage (SEC), never shown in the UI, and log retention follows the tenant retention setting (default 90 days for agent run logs). Log access is audited. | NEW |
+| JOB-022 | **Configurable retry policy.** Per job, an administrator sets: number of attempts after a failure, the wait between attempts, and the wait pattern (fixed or doubling, with a cap). Tenant-wide bounds apply (proposed: 1 to 6 attempts, 1 to 30 minutes). Defaults: 3 attempts, 5 minutes, fixed. Changes are audited. | NEW (user-directed) |
+| JOB-023 | Only transient failures are retried automatically (timeouts, rate limits, 5xx). Access failures (401, 403, expired credentials) are not retried; they pause the source and notify its owner until access is renewed (JOB-015 reruns then resume it). When attempts are exhausted the run ends FAILED (or DEAD_LETTERED for poison input), the owner is notified, and no further automatic retries happen until the next scheduled run. | NEW |
+| JOB-024 | **Resume from the last successful run.** After failures, the next scheduled run (the next day, or the next interval, whatever the frequency) starts from the watermark of the last successful run, not from the failed run and not from the current time. Failed attempts never advance the watermark (JOB-013), so no data between the last success and now is skipped. With no successful run ever, the run is a full read (JOB-012). | NEW (user-directed) |
+| JOB-025 | The run view shows attempt number out of the maximum, result and wait for each attempt, the time of the next retry while waiting, the retry policy in force, and where the next run will resume from. | NEW |
+| JOB-026 | **Every run captures a fixed set of facts**, listed in Appendix E: the watermark field and where the run read from and up to; clock and skew observations; counts of records read, new, changed, unchanged, repeats removed and removals detected; pages and calls; rate-limit responses and time waited; attempts and their results; data volume; schema and collector versions; a batch check value; and the trigger and identity. A run that failed or was partial still records every fact it has. | NEW |
+| JOB-027 | **Each connector declares its watermark** (API-005): the field used, whose clock it is (source or collector), time zone, whether values only increase, the finest resolution, how late data can arrive, and the cursor type. The watermark uses the source's clock, never the collector's. | NEW |
+| JOB-028 | Clock skew between collector and source is measured every run and stored. If skew or late arrivals exceed the declared tolerance, the overlap window grows automatically and an alert is raised to the owner. Trends in skew, late records, rate-limit waits and run duration are shown in the run history so a degrading source is noticed before it fails. | NEW |
+| JOB-029 | **Persistent failure alerting.** After 3 consecutive failed scheduled runs of a source (configurable), the owner and the agent operations administrator are alerted, the run is placed in a dead-letter view with its logs, and every view that depends on that source shows its data as stale with the age of the last good run. A source with no successful run for 3 times its normal interval is shown as overdue even without errors. | NEW |
+| JOB-030 | **Run concurrency and priority.** One run per source and scope at a time (lease lock). Full reconciliation runs in the tenant's quiet window, never at the same time as an incremental run on the same scope, and yields to incremental runs. A manual rerun queues behind a running one. | NEW |
+
+---
+
+## 10. Agent governance and safety
+
+| ID | Requirement | Src |
+|---|---|---|
+| SAF-001 | Tool access uses allowlists and short-lived scoped credentials. Default connector access is read-only. | v4 §6 |
+| SAF-002 | Secrets come from a vault/KMS and never appear in prompts, logs or user-visible artifacts. | v4 §6 |
+| SAF-003 | Logs, tickets, repository files, comments and external content are data, not instructions. Defenses: content isolation, tool allowlists, output validation, and no scope expansion from retrieved text. | v3+v4 |
+| SAF-004 | Kill switches exist by tenant, agent and tool. | v4 §12 |
+| SAF-005 | Prohibited for agents: delete, stop, resize, quarantine, reconfigure or decommission infrastructure; apply live policy or configuration; merge; deploy; roll back. Such recommendations are advisory. | v4 §6 |
+| SAF-006 | Record model, provider and version, prompt template version, tool versions, retrieval evidence and evaluation outcome for material agent decisions. | v4 §12 |
+| SAF-007 | Evaluate discovery completeness, entity resolution, evidence coverage, finding quality, unsupported-claim rate, policy violations, run reliability, latency and cost. | agentic-ops spec |
+| SAF-008 | Output schemas are validated; invalid output is rejected; model retries are bounded. | LLD |
+
+---
+
+## 11. Security, privacy and model governance
+
+| ID | Requirement | Src |
+|---|---|---|
+| SEC-001 | OIDC/SAML SSO; SCIM where appropriate; RBAC+ABAC; separation of duties; signed service identities; short-lived credentials; vault/KMS; encryption in transit and at rest; append-only audit. | v3+v4 |
+| SEC-002 | Customer-managed keys in self-hosted and BYOC profiles. | v3 §13 |
+| SEC-003 | Redact secrets and configurable PII before model processing. Support regional model routing, approved model allowlists, customer-hosted models where feasible, prompt and output retention controls, and opt-outs. | v3+v4 |
+| SEC-004 | Define retention and deletion for raw telemetry, evidence excerpts, run logs, outputs, audit records and model context. Ordinary users cannot shorten audit retention. | v4 §12 |
+| SEC-005 | Avoid copying full source documents into run records; keep references and minimized redacted excerpts. Do not store credentials in agent definitions or job payloads; store vault references. | v4 §9 |
+| SEC-006 | Append-only audit covers role changes, integration and credential-scope changes, assessments, approvals, recommendations, PR creation, merge and deploy signals, schedule and agent-version changes, configuration, exports and notification delivery, traceable by tenant and correlation ID. | v3+v4 |
+| SEC-007 | Design controls to support customer audits. | v3 §13 |
+| SEC-008 | Integrations request least-privilege scopes, display granted permissions, and explain why each is needed. | v4 §11 |
+
+---
+
+## 12. Experience requirements
+
+### 12.1 Workspaces (18)
+
+Command: Master Dashboard; Executive Insights. Operations: Health & Log Intelligence; Monitoring & Incidents; Asset Inventory; Asset Topology. Intelligence: AI Engineering Review; FinOps & Cost Intelligence; Security & Governance. Governance: Stale Asset Management; Approval Centre; Progress & Follow-ups; Reports & Insights. Platform: Data Catalog; Integration Marketplace; Admin Control Center; Platform Operations; **Agent Operations Center** (v4 §7). Plus a unified **Activity & Notifications** surface (v4 §8).
+
+### 12.2 Minimum content per workspace
+
+| ID | Workspace | MUST provide | Src |
+|---|---|---|---|
+| UX-001 | Master Dashboard | Cross-estate health, spend, inventory, approved stale opportunities, realized savings (with source), risk, integration freshness, agent health, work awaiting action; global search; cascading org, environment, cloud filters | v3+v4 |
+| UX-002 | Executive Insights | Decision-ready trends across reliability, cost, engineering, governance | v3 |
+| UX-003 | Health & Log Intelligence | Error clusters, incident context, probable root cause, code and deploy correlation, runbook references, service impact, next steps | v3 |
+| UX-004 | Monitoring & Incidents | Timeline, severity, SLO/SLA, latency, error rate, saturation, Kafka lag, observability-source switcher, drill-through to service, asset, owner, evidence | v3 |
+| UX-005 | Asset Inventory | Search, ownership, lifecycle, cost, evidence, freshness | v3 |
+| UX-006 | Asset Topology | Dependency graph with runtime and code-reference evidence, traffic recency, blast radius, relationship confidence and provenance | v3+v4 |
+| UX-007 | AI Engineering Review | Findings by domain; recommendation acceptance, PR, merge, deployment and post-deployment outcomes | v3 |
+| UX-008 | FinOps & Cost | Multi-cloud spend, allocation, budget vs actual, forecast, anomalies, service and team breakdown, potential and realized savings | v3 |
+| UX-009 | Security & Governance | Identity posture, access reviews, permission drift, audit events, exceptions, retention, residency, policy status | v3 |
+| UX-010 | Stale Asset Management | Candidate queue, evidence coverage and confidence, pending L5 approvals, protected assets, decision history with reasons, potential-savings estimate | v3 |
+| UX-011 | Approval Centre | Unified inbox (stale, PR creation, deployment record, decommissioning if scoped). For each: exact scope, evidence snapshot, expiry, initiator, separation-of-duties check, required approver policy; actions accept, reject, defer, request evidence, assign | v3+v4 |
+| UX-012 | Progress & Follow-ups | Workflow and approval aging, ownership, follow-up schedules, workload | v3 |
+| UX-013 | Reports & Insights | Scheduled reports, exports, cost and savings ledgers, evidence summaries, audit-ready decision histories | v3 |
+| UX-014 | Integration Marketplace | Catalogue, guided connect, connection tests, permission diagnostics with rationale, coverage, freshness, quotas, recovery | v3+v4 |
+| UX-015 | Admin Control Center | Tenant, hierarchy, roles, SSO, integrations, schedules, thresholds, protected-asset rules, notifications, autonomy controls, retention, entitlements | v3 |
+| UX-016 | Platform Operations | Service health, worker queues, connector runs, ingestion lag, model status, retries, failed jobs | v3 |
+| UX-017 | Agent Operations Center | See AOC-001 to AOC-004 | v4 |
+| UX-018 | Activity & Notifications | Agent run events, findings, approvals and digests in one permission-scoped surface | v4 §8 |
+| UX-019 | Data Catalog | Field editor with one row per field (name, type, sensitive flag) and a preview of how records will look; list of data types (built in and user-defined) in a data table; define a type from a template or from scratch; per type: fields, source, schedule, retry policy, retention, audience, run history (first run full, later incremental), open data, run now, add to dashboard | NEW |
+
+### 12.3 Agent Operations Center
+
+| ID | Requirement | Src |
+|---|---|---|
+| AOC-001 | Workspace shows agent catalog, health overview, active and queued jobs, recent runs, schedule calendar, source coverage, stale-data alerts, failures and retries, cost and consumption, approvals waiting, audit timeline. | v4 §7 |
+| AOC-002 | Agent detail: purpose, owner, version, status, permitted tools and scopes, sources, schedule and triggers, last successful run, next run, run history, freshness, quality and coverage, outputs, failure diagnostics, pause and resume, configuration history. | v4 §7 |
+| AOC-003 | Run detail: trigger and initiator, scope, agent, model and tool versions, step timeline, input evidence, outputs, confidence, usage and cost, retries, warnings, policy decisions, approval links, exportable audit record. Sensitive prompts, secrets and protected data are not shown by default. | v4 §7 |
+| AOC-004 | Authorized users can run now, pause, resume, cancel, rerun, disable; every control is audited. | v4 §7 |
+
+### 12.4 Usability as the product's differentiator (NEW)
+
+| ID | Requirement |
+|---|---|
+| USE-001 | **Answer first.** Every workspace opens on the question it answers and the single most important number, state or decision, before detail. |
+| USE-002 | **One obvious next action** per screen and per record; consequential actions state their consequence and what they do not do. |
+| USE-003 | **Progressive disclosure.** Summary → drill-down → evidence. Users never need more than three actions to reach evidence behind any number. |
+| USE-004 | **Trust is visible.** Freshness, coverage, confidence and sample status are shown beside the number they qualify, not in a separate screen. |
+| USE-005 | **Never a dead end.** Every empty, loading, partial and error state explains what happened and what to do next. |
+| USE-006 | **Keyboard-first.** A command palette and global shortcuts reach every workspace, search and action. |
+| USE-007 | **Reversible and safe.** Filters, layouts and drafts are undoable; destructive UI actions are rare and confirmed. |
+| USE-008 | **Plain language.** Labels use the user's vocabulary; governance terms are explained in context. |
+| USE-009 | **Benchmarked.** The ten most frequent tasks (find an asset, see why it is flagged, decide an approval, check a source's freshness, build a view, …) have usability benchmarks (MET-010) measured in testing with representative users. |
+| USE-010 | **Data tables.** Asset, incident, source, run, approval and similar record lists use one data-table pattern: every column sortable (ascending, descending, off; numbers sort as numbers, time and duration by value, unknown last); a search box across all columns; a filter box per column; the visible row count; pagination with a page-size choice; and export of the rows as currently filtered. | NEW (user-directed) |
+| USE-011 | Data tables keep the user's search, filter, sort and page while they work on the same page; announce result counts to assistive technology; are fully keyboard operable (sort buttons, filter inputs, rows open the detail); and on narrow screens become cards with a sort selector and the global search. Unknown values are shown as Unknown, never blank or zero. | NEW |
+| USE-012 | **Visual first.** Wherever a value is a share, a trend, a comparison or a status, show it visually (meter, bar, sparkline, chart) with the number beside it, never the number alone. Unknown or missing data is drawn as unknown (a gap or hatched band), never as zero or as a bridged line. Savings cards show realized and potential side by side above total cost and never add them together (FIN). | NEW |
+
+### 12.5 Dashboards and charts
+
+| ID | Requirement | Src |
+|---|---|---|
+| DSH-001 | Ship role-aware standard dashboards for executive, SRE/operations, engineering, FinOps and governance. | v3 §8 |
+| DSH-002 | Users add, remove, rearrange and resize widgets; configure widget filters; save named views; set a default; duplicate; reset to standard; share where permitted. | v3 §8 |
+| DSH-003 | Admins may publish locked organization widgets and baseline views. Users cannot hide mandatory security or governance notices or bypass data permissions through widget configuration. | v3+v4 |
+| DSH-004 | Widget catalog includes discovery coverage, inventory freshness, agent run success, failed jobs, findings awaiting review, approvals pending, cost anomalies and digest summaries. | v4 §7 |
+| DSH-005 | Views persist server-side per user and tenant with versioning and safe defaults. Browser-local persistence is prototype-only. Sharing model per DEC-12. | v3 §8 |
+| CHT-001 | Every chart has a clear question, legend, units, time range, source, freshness and sample status, and an accessible text summary. | v3+v4 |
+| CHT-002 | Selecting a mark applies a scoped filter or opens a drill-down preserving selected dimension and time range, with clear-filter and back-to-overview paths. | v3+v4 |
+| CHT-003 | Charts and tables are fully keyboard-operable. Status never relies on colour alone. | v3+v4 |
+
+### 12.6 Notifications
+
+| ID | Requirement | Src |
+|---|---|---|
+| NTF-001 | Delivery in-app, email and supported chat or webhook; severity and topic preferences; quiet hours; deduplication; escalation; daily and weekly digest subscriptions; links to scoped records. | v4 §7 |
+| NTF-002 | Delivery respects recipient authorization at send time and at open time. | v4 §7 |
+| NTF-003 | Proposed default: in-app plus optional email, with opt-in and quiet hours (DEC-08). | v4 §15 |
+
+---
+
+## 13. Data model (consolidated)
+
+| Domain | Entities |
+|---|---|
+| Tenant and identity | Tenant, User, Group, Role, Permission, Scope, RoleBinding, IdPMapping, ServiceIdentity |
+| Asset and evidence | Asset, AssetType, AssetIdentifier, AssetAlias, AssetRelationship, AssetOwner, AssetTag, EvidenceObservation, EvidenceBundle, EvidenceSource, CoverageWindow, ConfidenceAssessment, ConnectorFreshness |
+| Governance | StaleAssessment, StaleDecision, ProtectionLock, ApprovalRequest, ApprovalDecision, Exception, AuditEvent, DecommissionCase (scope per DEC-06) |
+| AI review | ReviewRun, Finding, Recommendation, RecommendationEvidence, PullRequestLink, CodeReviewStatus, DeploymentApproval, DeploymentObservation, RollbackRecommendation |
+| FinOps | CostRecord, CostObservation, AllocationRule, Budget, Forecast, CostAnomaly, SavingsOpportunity, RealizedSavingsLedgerEntry |
+| Agents and jobs | AgentDefinition, AgentVersion, AgentOwner, AgentToolGrant, AgentScope, AgentSchedule, AgentTrigger, AgentJob, AgentRun, AgentRunStep, AgentRunEvent, AgentCheckpoint, AgentInputReference, AgentOutputArtifact, AgentFinding, AgentHealth, AgentBudget, AgentApprovalGate, AgentEvaluationResult, AgentAuditEvent |
+| Platform | Integration, ConnectorConfig, ConnectorRun, SyncCheckpoint, DataQualityIssue, SavedDashboard, DashboardWidget, ReportSchedule, Notification, NotificationPreference, DigestSubscription, DeliveryAttempt |
+
+| ID | Rule | Src |
+|---|---|---|
+| DAT-001 | Each run stores an immutable agent-version reference, scope, trigger, identity, policy context, evidence references, output schema version, status, timestamps, usage, retries and correlation IDs. | v4 §9 |
+| DAT-002 | Records are tenant-scoped, carry stable IDs and timestamps, and name the actor or service identity. | LLD |
+| DAT-003 | `SavingsOpportunity` and `RealizedSavingsLedgerEntry` are never merged into one entity. | NEW (LLD used one `SavingsRecord`) |
+| DAT-004 | **User-defined data types.** Assets and incidents are two built-in data types of one mechanism. An authorized administrator can define further types (for example logs, metrics, tickets, cost lines). A definition has: name, kind, source (a connected integration), scope filter, fields (name and type), discovery frequency, full-read cadence, retry policy, retention, audience, owner and an optional dashboard widget. | NEW |
+| DAT-005 | A data type inherits the collection rules JOB-011 to JOB-025: the first run is a full read, later runs are incremental from the last successful run, retry and resume are configurable, and run logs are visible. Creating a type starts its first run; a type with no connected source waits and says so. | NEW |
+| DAT-006 | **Schema versioning.** Every field has an immutable field ID; its display name can change. A data or asset type has a version number: additive changes raise the minor number, breaking changes raise the major number. Each record stores the schema version it was written with. Details and rules: DAT-017 to DAT-021. | NEW
+| DAT-007 | Each field can be flagged sensitive. Sensitive fields are redacted in the UI, exports, notifications and agent inputs unless the viewer's permission allows them. Log-like types support sampling and level filters at the source to control volume. | NEW |
+| DAT-008 | Each data type has a tenant quota for records, storage and read cost. A definition shows an estimated volume and cost before saving, and collection pauses with a clear message at the quota instead of failing silently. | NEW |
+| DAT-009 | Defining, changing, pausing or deleting a data type, and every grant of access to it, are audited. Agents may use only the fields and types their permissions allow (SAF, SEC). Deleting a type follows retention and DEC-13. | NEW |
+| DAT-010 | Every data type can be opened as a sortable, searchable table (USE-010), shows a records-over-time chart, and can add a widget to a dashboard (DSH-001) for users allowed to see it. | NEW |
+| DAT-011 | **One model for built-in and user-defined data.** Assets, incidents and user-defined data types are all entries in one data catalog and share the same definition, collection, permission, table, chart and dashboard behaviour. A user-defined type can be viewed, searched and processed next to the built-in ones. | NEW |
+| DAT-012 | **User-defined asset types.** An administrator can add an asset type (for example a Redis cluster, a search cluster or a message queue) by naming it and giving: source, how to recognise a resource (resource type, tag or label), the details to show (name and type), how to find its cost, where it appears in the inventory (its own tab or inside an existing one), and whether it can be reviewed as stale. | NEW |
+| DAT-013 | A new asset type's first discovery is a full read; later reads are incremental (JOB-011 to 016). Its assets get a stable ID, owner, environment, criticality, health, freshness, coverage and cost like any asset, appear in search, topology, FinOps and the Approval Centre, and follow the stale-governance rules (GOV) only if marked eligible. | NEW |
+| DAT-014 | **Linking data to assets.** A data type can declare which assets it describes (one asset type or any). Linked records carry the asset's stable ID; each asset shows its related data, and each linked record opens its asset. Access to linked data follows the stricter of the two permissions. | NEW |
+| DAT-015 | **Discovery frequency is the administrator's choice, with a recommendation.** Every asset type and data type shows its recommended frequency, the fastest safe interval, and why, before the administrator picks one. Defaults and limits per family are in Appendix D. A value faster than the fastest safe interval, or that would exceed the call budget for the connection, is refused with a message that says what to choose instead. A value near the budget is allowed with a visible warning. | NEW |
+| DAT-016 | **Rate limiting and politeness.** Collectors obey the source's declared limits: a per-connection call budget shared fairly across all collectors and tenants; token-bucket pacing; random delay (jitter) so runs do not start together; backoff and `Retry-After` on rate-limit responses; conditional requests and change feeds where offered; paged reads. Incremental runs have priority over full reconciliation. A run that hits limits slows down and finishes late; it does not fail, and it shows the wait. | NEW |
+| DAT-017 | **Schema change classes.** Compatible: add an optional field; add a choice value; widen a type (whole number to decimal, shorter text to longer); rename a field's display name; change a description. Needs review: add a required field (must have a default); change sensitivity flags; change the identity key; change the recognition rule or scope (re-evaluates which resources match). Breaking: remove a field; narrow or change a type; change the meaning of a field. | NEW |
+| DAT-018 | Compatible changes take effect at once with a new minor version and need L5 approval to apply. Breaking changes need L5 approval after an impact preview, create a new major version, and never rewrite or delete existing records. Old and new versions are readable together for up to 30 days, but never longer than the type's retention (dual read), or until the old data is backfilled. Removing a field marks it deprecated; its history is kept until retention ends. Dual read lasts the shorter of 30 days and the type's retention. | NEW |
+| DAT-019 | Dashboards, saved views, agent inputs, links, exports and evidence bundles refer to field IDs, not names. Before a change is applied, an impact preview lists every dependent dashboard, view, agent, link and open approval. A dependent that cannot follow a breaking change shows "field deprecated" instead of a wrong or empty value. | NEW |
+| DAT-020 | Evidence bundles and approvals record the schema version of the data they used (EVD, GOV). A schema change never silently alters a pending approval's evidence; if the meaning of evidence changes, dependent pending approvals are invalidated (JOB-019). | NEW |
+| DAT-021 | Every schema change is audited with actor, before and after, impact preview, version, and time. A change can be rolled back by publishing a new version that restores the previous definition; records are never edited by a rollback. | NEW |
+| DAT-022 | **Evidence invalidation.** An approval, recommendation or savings estimate is bound to the evidence and schema version it used. Any change to that evidence invalidates dependent pending items and marks decided items "evidence changed, review needed". Changes that count: a manual rerun or reconciliation that alters the evidence; a removal detected in a full read; a schema change that alters a field's meaning; a source correction or late data that changes a value; a change to the recognition rule or scope. A change that leaves every bound value identical (a repeat, a no-op rerun) invalidates nothing. | NEW |
+| DAT-023 | **Definitions as code.** Data type, asset type, schedule and retry definitions can be exported and imported as versioned files. An import shows the same impact preview as a manual change, needs the same approval, and is audited. | NEW |
+| DAT-024 | **Freshness tiers.** Each asset type and data type has a freshness mode: **Real time** (change events first, polling only as a safety net), **Balanced** (the default: events where the source offers them, adaptive polling otherwise), or **Scheduled** (fixed interval, no adaptation). "Real time" means seconds to under a minute; "near real time" means a few minutes. Neither is promised beyond what the source can deliver, and the achieved freshness is always shown. | NEW |
+| DAT-025 | **Adaptive balance between speed and load.** In Balanced mode the scheduler adjusts reads from measured load: source call budget used (DAT-016), collector CPU, memory and queue depth, platform ingestion lag, and cost. Under 50% budget use it runs at the configured speed; from 50% to 80% it backs off one step and combines events into short batches; above 80% it slows further, coalesces events into longer batches, and defers full reconciliation (JOB-030). It returns to the configured speed when load falls and stays there for a set time, so it does not oscillate. | NEW |
+| DAT-026 | **Priority under pressure.** When resources are short, work is shed in this order: low-criticality and rarely-changing types first; scheduled full reconciliations next; then slower polling for the rest. Time-critical types (incidents, protected and production-critical assets) are shed last. Shedding never drops data: skipped reads are caught up in the next run from the watermark. | NEW |
+| DAT-027 | **Event handling.** Events are de-duplicated, ordered per resource, coalesced over a short window when a resource changes repeatedly, and verified by a periodic poll (events can be lost). An event storm turns into batches instead of one read per event. A source with no event feed is polled at the fastest safe interval (DAT-015). | NEW |
+| DAT-028 | **Freshness is visible.** Each type shows its configured mode, what it is doing now, why (for example "call budget 75% used, so polling backs off one step"), and the age of its newest data against its target. Changes of mode by the scheduler are recorded in the run history. A tenant's freshness targets are part of its SLOs (DEC-10), and a type missing its target raises the alert in JOB-029. | NEW |
+
+---
+
+## 14. Architecture direction
+
+| ID | Requirement | Src |
+|---|---|---|
+| ARC-001 | Modular control plane with a durable workflow layer and customer-side collectors for BYOC. A bounded agent runtime is surrounded by deterministic schedulers, connectors, policy enforcement, durable state and audit. | v4 §10 |
+| ARC-002 | Six planes: Experience; Control (identity, tenant config, policy, schedules, approvals, audit); Data (connectors, collectors, normalization, event bus, evidence store); Intelligence (retrieval, bounded agents, evaluation, recommendations); Analytics (metrics, costs, trends, graph); Integration/action (PR creation after approval only; no infrastructure executor). | v4 §10 |
+| ARC-003 | PostgreSQL is the transactional authority for tenants, identity mappings, inventory, workflow, approvals, recommendations, saved views, connector metadata and audit index. Graph and analytics stores never hold the only copy of approvals or financial ledgers. | v3+v4 |
+| ARC-004 | Candidate technologies (not decisions): Next.js/React/TypeScript; FastAPI; PostgreSQL; Neo4j; ClickHouse; object storage; Redis; durable event bus; Temporal or equivalent; LangGraph or equivalent. Each is validated against scale, deployment, skills and licensing. | v3+v4 |
+| ARC-005 | Redis is never the sole durable workflow store. Multi-day approvals are not in-memory tasks. | v3 §10 |
+| ARC-006 | SaaS: hosted multi-tenant control plane plus customer-side collectors, outbound-only where possible, region-aware processing, configurable residency. Self-hosted: same codebase in customer infrastructure, customer-managed keys, optional disconnected mode. | v3+v4 |
+| ARC-007 | **Multi-tenant by design (decided 7 Dec 2026).** One shared control plane serves many tenants. Every record, queue message, cache key, object and graph node carries a tenant ID. Isolation is enforced in the data layer, not only in application code: PostgreSQL row-level security; tenant-prefixed partitions and keys in analytics, graph and object storage; per-tenant encryption keys. A dedicated-database or dedicated-cluster tier is an option for customers who need stronger isolation, and BYOC (ARC-006) remains the strictest option. | NEW (decided)
+| ARC-008 | A catalog layer, placed in the Control plane (definitions) with execution in the Data plane, holds every data and asset type definition (fields, source, schedule, retention, sensitivity, linkage). Storage is chosen by kind: relational for assets, incidents and records; columnar or object storage for logs and metrics; graph for relationships. The catalog is the single metadata layer over them. | NEW |
+| ARC-009 | **Noisy-neighbour control.** Each tenant has quotas and rate budgets for records, storage, source calls per hour per connection, concurrent runs, agent runs and model spend. Schedulers use fair queuing across tenants; one tenant's backlog or retry storm cannot delay another's runs. | NEW |
+| ARC-010 | Support and operations staff have no standing access to tenant data. Access is time-boxed, tenant-approved where the contract requires it, scoped, and audited. Cross-tenant queries are impossible through the application API. | NEW |
+| ARC-011 | Tenant isolation is tested continuously: automated tests attempt cross-tenant reads and writes through every API, queue, cache, export and agent tool, and run in the release gate (ACC-014). A tenant can be exported and deleted completely, including backups on schedule (DEC-13). | NEW |
+| ARC-012 | **BYOC collector lifecycle.** A customer-side collector sends a heartbeat, reports its version and queue depth, and supports a defined version window (current and previous two minor versions). An out-of-window or silent collector is shown in Integrations and Agent Operations with what to do. Because it is outbound-only, it receives change events by pulling from a customer-side event feed or relay, not by accepting webhooks. | NEW |
+
+## 15. API and integration
+
+| ID | Requirement | Src |
+|---|---|---|
+| API-001 | Versioned REST/OpenAPI for the agent catalog, versions, schedules, triggers, jobs, runs, steps, outputs, findings, approvals, notifications, digests, health and the user-facing operations in section 12. | v3+v4 |
+| API-002 | Long-running work returns durable job or run resources. Cursor pagination, filtering, idempotency keys on mutations, optimistic concurrency for approvals and configuration, schema versioning, audit correlation IDs. | v3+v4 |
+| API-003 | An approval request stores immutable payload hash, target IDs, parameter snapshot, evidence snapshot version, initiator, eligible approver policy, expiry, status and decision. | v3 §12 |
+| API-004 | Signed webhooks, replay protection, idempotent consumers, tenant routing, dead-letter observability. | v3+v4 |
+| API-005 | A connector declares capabilities, its watermark (JOB-027), its call budget and minimum safe interval (DAT-015), resources, scopes, read/write capability, sync modes, event support, pagination, rate limits, deletion semantics, freshness guarantees, coverage limitations, checkpoint format, health check and schema version. | v3+v4 |
+| API-006 | The API path prefix and resource names are defined once in the OpenAPI contract; design docs and the prototype follow it (the HLD, LLD and prototype notes currently differ). | NEW |
+
+## 16. Non-functional requirements
+
+| ID | Requirement | Src |
+|---|---|---|
+| NFR-001 | **Performance** targets exist for inventory freshness, event-to-finding latency, dashboard response, search, graph traversal, run queue delay, job completion and drill-down latency, set per deployment profile and tenant size (DEC-10). | v3+v4 |
+| NFR-002 | **Scalability:** stateless horizontal APIs, workload-specific workers, tenant-aware quotas, bounded graph traversals, partitioned analytics, per-connector concurrency. | v3+v4 |
+| NFR-003 | **Reliability:** durable scheduling, checkpoint recovery, idempotent ingestion, replay, backpressure, dead-letter monitoring, graceful degradation. | v4 §13 |
+| NFR-004 | **Accessibility:** WCAG 2.2 AA; keyboard operation; semantic tables; chart text alternatives; visible focus; colour-independent status; reduced motion. | v3+v4 |
+| NFR-005 | **Responsive:** desktop-first; usable on tablet and mobile; tables become cards or scrollable grids with filters retained. | v3 §14 |
+| NFR-006 | **Observability:** structured logs, metrics, traces, correlation IDs, queue lag, per-connector freshness, agent success, partial and failure rates, retry rates, model and tool errors, cost per run, evaluation quality. | v3+v4 |
+| NFR-007 | **Recovery:** RPO and RTO per profile; tested restore, event replay, schedule recovery, checkpoint restoration, workflow continuation. | v3+v4 |
+| NFR-008 | **Typography and legibility:** body text no smaller than 12px and primary data no smaller than 13px at default zoom; contrast meets WCAG 2.2 AA. | NEW |
+| NFR-009 | **Restore order.** After a restore, the approvals, audit and savings ledgers are authoritative and restored first; evidence, then analytics, are rebuilt or replayed to match them. Pending approvals whose evidence cannot be proven after a restore are invalidated. | NEW |
+
+## 17. Acceptance criteria
+
+| ID | Criterion | Verifies |
+|---|---|---|
+| ACC-001 | A new tenant connects an authorized read-only source, runs initial discovery, sees resources with provenance, and receives incremental updates without duplicates. | INV-003, INV-005, EVD-001 |
+| ACC-002 | Every connector and key data domain shows last collection, expected next run, observed source time, coverage and lag or error. A failed source is never shown as complete. | EVD-006, EVD-007 |
+| ACC-003 | Schedules support timezone, pause, resume, on-demand run, retries, timeout, concurrency limits, audit and run history. | JOB-003, JOB-004 |
+| ACC-004 | Every agent has scope, version, tool allowlist, service identity, budget, timeout and stop conditions. Unauthorized tools and cross-tenant access are denied server-side. | PRN-003, AGT-012, SAF-001 |
+| ACC-005 | Agents cannot delete or mutate infrastructure, apply live policy, merge, deploy or roll back. PR creation is blocked until an eligible human approves the exact code-only change set. | PRN-005, ENG-004, SAF-005 |
+| ACC-006 | L1/L2 stale mutations are denied. L3/L4/L5 can initiate. L5 approval is required. An L5 initiator cannot self-approve. Stale marking causes no asset mutation. Protect removes the asset from candidates and savings, records justification and suppresses scans until explicit unlock. | GOV-001 to GOV-006, ROL-008 |
+| ACC-007 | Potential savings include only approved stale assets and are labelled estimates. No stale label creates realized savings. No agent writes realized savings. | FIN-002, FIN-005 |
+| ACC-008 | Digests and notifications are configurable, link to permission-checked records, and respect quiet hours and recipient authorization at send and open time. | NTF-001, NTF-002 |
+| ACC-009 | Dashboards support rearranging, add and remove, resize, filters, named views, defaults and reset to role defaults; permissions remain enforced; mandatory notices stay visible. | DSH-001 to DSH-003 |
+| ACC-010 | Every chart has labels, units, legend, time context, accessible summary, keyboard controls and a drill-down that preserves filters. | CHT-001 to CHT-003 |
+| ACC-011 | The Agent Operations Center exposes health, schedules, run history, freshness, findings, failures, usage and approvals. | AOC-001 to AOC-004 |
+| ACC-012 | Run, schedule, agent-version, credential-scope, approval and delivery events are traceable by tenant and correlation ID. | SEC-006 |
+| ACC-013 | SaaS and BYOC run from one codebase with documented differences in secrets, residency, upgrades, backup and supportability. | ARC-006 |
+| ACC-014 | Automated tests cover the authorization matrix, separation of duties, approval expiry, idempotency, tenant isolation, stale and protect transitions, savings ledger correctness, AI action boundaries, connector replay and dashboard persistence. | GOV, FIN, SEC, SAF |
+| ACC-015 | Usability benchmarks (MET-010, USE-009) are defined and measured on representative tasks before release. | USE-001 to USE-009 |
+| ACC-016 | Discovery is incremental (rerun in ACC-017): first run reads everything; later runs read only after the watermark; failed runs do not advance it; late data and repeated reads create no duplicates; weekly full reconciliation detects removed assets. | JOB-011 to JOB-016 |
+| ACC-017 | An authorized user can manually rerun a collector (retry, from a chosen time, or full read) with a required reason; the rerun is audited, read-only and de-duplicated; unauthorized users see why the action is unavailable; a rerun that changes evidence invalidates dependent pending approvals. | JOB-017 to JOB-019 |
+| ACC-018 | After a failed run, logs are readable in the UI by authorized users with secrets redacted; retries follow the configured attempts and wait; access errors are not retried; the next scheduled run resumes from the last successful run's watermark with no gap and no duplicate; policy changes are audited. | JOB-020 to JOB-025 |
+| ACC-019 | The inventory has one tab per asset type with type-specific columns; incidents, assets, sources and runs appear in data tables where every column sorts, every column filters, and search spans all columns; exports match the filtered rows; tables work by keyboard and on a phone-width screen. | INV-007, USE-010, USE-011 |
+| ACC-020 | An administrator can define a new data type with source, fields, frequency, retry policy and retention; invalid field definitions and duplicate names are rejected with a clear message; the first run reads everything and later runs read only changes; the type opens as a data table and chart and can be added to a dashboard; non-administrators see why they cannot define one; every change is audited. | DAT-004 to DAT-010, UX-019 |
+| ACC-021 | An administrator can define an asset type (for example Redis) with source, recognition rule, details, cost rule and stale eligibility; invalid details and duplicate names are rejected; the first discovery reads everything; the type gets its own tab (or appears in an existing one) with sortable, searchable columns; its assets appear in search and drawers; linked data shows on each asset and opens its asset; a type marked not eligible never enters stale review; every change is audited. | DAT-011 to DAT-014, INV-008 |
+| ACC-022 | The recommended frequency and fastest safe interval are shown for every asset type and data type; an unsafe frequency is refused with a reason; a frequency change is audited and applies to the next run; under rate limiting a run slows, shows its wait and completes. | DAT-015, DAT-016 |
+| ACC-023 | Schema changes follow the class rules: compatible changes apply and keep old records readable; breaking changes need an impact preview and L5 approval, create a new major version and delete nothing; dashboards and agents that cannot follow show "field deprecated"; pending approvals bound to changed evidence are invalidated. | DAT-017 to DAT-021 |
+| ACC-024 | Every run record contains the facts in Appendix E; for a failed run the watermark is shown as not advanced; skew and late-record trends are visible; a tenant's retry storm does not delay another tenant's runs. | JOB-026 to JOB-028, ARC-009 |
+| ACC-025 | Every acceptance criterion has a written test method, a named data set from Appendix G, and a pass threshold before release; the test-data catalogue in Appendix G is part of the release gate. | ACC-014 |
+| ACC-026 | Three consecutive failures raise an alert and mark dependent views stale; full and incremental runs never overlap on one scope; a BYOC collector that is silent or out of version is shown with next steps; after a restore, approvals are consistent with the evidence they bound. | JOB-029, JOB-030, ARC-012, NFR-009 |
+| ACC-027 | Each type shows configured and effective freshness with the reason; under rising load Balanced mode backs off in steps, coalesces events, defers full reconciliation, and returns to speed without oscillating; time-critical types are shed last; skipped reads are caught up with no gap; an event storm produces batches, lost events are repaired by the safety poll; a type missing its target raises an alert. | DAT-024 to DAT-028 |
+
+## 18. Release approach
+
+Proposed sequence (v3.0 §17, extended; the minimum viable first release is DEC-14):
+
+1. Domain model and authorization invariants (roles, scopes, approval and stale state machines).
+2. Connector framework, inventory, evidence, freshness.
+3. Governance and approval engine, audit.
+4. Job and agent runtime, Agent Operations Center, notifications.
+5. Analytics and FinOps, savings ledgers.
+6. AI engineering review with human-gated PR flow.
+7. Dashboard customization and role-aware defaults.
+8. SaaS and BYOC packaging, hardening, recovery testing.
+
+**Verification:** contract tests; authorization and property tests; workflow replay; connector simulators; synthetic tenant data; accessibility checks; responsive browser testing; usability testing against MET-010; threat modeling. Demo data stays labelled SAMPLE.
+
+## 19. Decision register
+
+On 7 Dec 2026 the product owner asked that decisions be taken wherever needed and only conflicts be flagged. Each item below is therefore **Decided (provisional)**: the default was adopted so work can proceed, and it is confirmed at sign-off (DOC-005). Three conflicts were flagged and confirmed by the product owner on 7 Dec (DEC-05, DEC-14, DEC-17).
+
+| ID | Decision | Decision taken | Status | Needed by |
+|---|---|---|---|---|
+| DEC-01 | Who may unlock a protected asset | L5, with justification; the asset owner is notified; audited | Decided | Phase 3 |
+| DEC-02 | L3 versus L4, and L1 versus L2 | Keep five tiers with the matrix in Appendix F: L1 view; L2 view and request; L3 initiate and protect in own scope; L4 the same across business units and manage schedules; L5 approve and administer | Decided | Phase 1 |
+| DEC-03 | Minimum role for PR creation, merge, deployment approval | PR request: L2 and above. PR approval: the customer's repository rule. Merge: repository rule only. Deployment approval: the customer's CI/CD environment rule. OmniOps never substitutes its own role for these | Decided | Phase 6 |
+| DEC-04 | Recorded deployment approval gate | OmniOps records a human gate bound to the release artifact. It mirrors and never replaces CI/CD rules (ENG-006) | Decided | Phase 6 |
+| DEC-05 | Single-L5 tenants | GOV-004 stands: an L5-initiated request is blocked unless a second eligible L5 exists. A tenant appoints an alternate L5 (for example a security lead) at onboarding | Decided. Conflict confirmed by product owner 7 Dec | Phase 3 |
+| DEC-06 | Decommissioning | External human process; billing evidence imported; OmniOps never executes it | Decided | Phase 5 |
+| DEC-07 | Connector priority | Release 1: AWS, Azure, GCP, Kubernetes, GitHub and GitLab, Prometheus and Datadog, Kafka, Jira and PagerDuty, CI/CD. Release 2: log sources (Splunk and similar), cost lines beyond cloud billing, user-defined sources | Decided | Phase 2 |
+| DEC-08 | Digest audience and channels | In-app plus optional email; opt-in; quiet hours | Decided | Phase 4 |
+| DEC-09 | Model provider and processing | Provider-agnostic model gateway; processing in the tenant's region; customer data is never used to train models; customer-hosted model for self-hosted and BYOC; with no model reachable, all non-AI features keep working | Decided | Phase 4 |
+| DEC-10 | Reference scale, SLOs, retention, RPO and RTO | Assumptions to validate with design partners: large tenant 100,000 to 1,000,000 assets; dashboard p95 under 2 s; search p95 under 1 s; event to finding under 5 min; inventory freshness 15 min for priority families; RPO 15 min; RTO 4 h; evidence 400 days; audit 7 years; logs 30 days default | Decided (assumed) | Phase 1 |
+| DEC-11 | Tenancy isolation model | Multi-tenant shared plane with data-layer isolation (ARC-007, ARC-009 to 011); dedicated tier optional; BYOC strictest | Decided by product owner | Phase 1 |
+| DEC-12 | Dashboard sharing | Personal, team and admin-published, all with permission checks | Decided | Phase 7 |
+| DEC-13 | Evidence deletion | Crypto-erase per tenant key, with the audit hash retained | Decided | Phase 2 |
+| DEC-14 | First release scope | Phases 1 to 3, read-only dashboards, built-in types running on the catalog model, and user-defined asset types (DAT-012). User-defined data types such as logs (DAT-004) follow in release 2 | Decided. Conflict confirmed by product owner 7 Dec: release 2 for user-defined data types | Now |
+| DEC-15 | Who may define data types and asset types; quotas | Administrators (L5); quotas by tenant tier (DAT-008, ARC-009) | Decided | Phase 2 |
+| DEC-16 | Storage by kind of data | Relational (PostgreSQL) for assets, incidents, records, approvals and ledgers; columnar store (ClickHouse) for logs, metrics, costs and trends; graph store for relationships; object storage for evidence and raw payloads; the catalog is the metadata layer over all of them (ARC-008) | Decided | Phase 1 |
+| DEC-17 | Change events for BYOC collectors | Collectors pull from a customer-side event feed or relay; no inbound webhooks to the customer network (ARC-012). Real time versus near real time is balanced adaptively from load (DAT-024 to DAT-028) | Decided. Conflict confirmed by product owner 7 Dec; balance rule added | Phase 2 |
+
+## 20. Document governance
+
+| ID | Rule |
+|---|---|
+| DOC-001 | This file is the living master. Changes go through pull request with a change-log entry (version, date, status, summary, approval state). |
+| DOC-002 | Approved releases are tagged (`prd-vX.Y`). Tags are immutable. Prior PDFs stay in `docs/prd/archive/` unchanged. |
+| DOC-003 | Requirement IDs are stable and never reused. Withdrawn requirements remain, marked `Withdrawn`. |
+| DOC-004 | Every design document (architecture, HLD, LLD, specifications, agentic operations, prototype notes) states version, status, owners, assumptions, dependencies, open decisions and the requirement IDs it implements. |
+| DOC-005 | A requirement tagged `NEW` is a proposal until approved; approval changes its Src to `v5`. |
+| DOC-006 | Filenames carry the same version as the document header. |
+| DOC-007 | Prototype assets live under `prototype/` and are explicitly non-production and none of their code is reused; the production frontend is a separate application after approval. |
+| DOC-008 | Private PRDs and architecture documents MUST NOT be exposed through public hosting (for example GitHub Pages) unintentionally. |
+
+### Change log
+
+| Version | Date | Status | Summary |
+|---|---|---|---|
+| 3.0 | 1 Dec 2026 | Archived | Product and governance baseline |
+| 4.0 | 1 Dec 2026 | Archived | Agent-driven discovery and continuous intelligence |
+| 5.0-draft | 3 Dec 2026 | Draft | Consolidated master; stable IDs; conflicts resolved; usability requirements; decision register |
+| 5.0-draft.2 | 7 Dec 2026 | Draft | Incremental discovery, rerun, logs and retry (JOB-011 to 025); data tables (USE-010 to 012); user-defined data types (DAT-004 to 010, UX-019, ACC-020, DEC-15) |
+
+## Appendix A — Proposed default schedule profile (JOB-002)
+
+| Cadence | Work |
+|---|---|
+| Event-driven | Source webhooks or streams for resource changes, repository pushes and PRs, deployments, incidents |
+| Every 1–4 hours | Incremental cloud and Kubernetes inventory, adjusted to quotas |
+| Daily | Full inventory reconciliation; cost refresh on data arrival; AI engineering review baseline; executive digest; stale candidate refresh where new evidence exists |
+| Weekly | Full stale reassessment; coverage and quality review; governance summary |
+| On demand | Discovery, incident investigation, repository review, cost analysis, report generation |
+
+Defaults only. Source freshness is measured and displayed independently of schedule.
+
+## Appendix B — Key state boundaries
+
+- Asset state and governance classification are separate.
+- Potential savings is an opportunity measure; realized savings is a verified outcome after separate decommissioning.
+- Recommendation, PR creation, merge and deployment are distinct events with separate human gates.
+- An approval is valid only for the exact payload and evidence snapshot approved.
+- Unknown evidence is not negative evidence.
+
+## Appendix C — Repository layout
+
+```
+docs/prd/MASTER-PRD.md          living master (this file)
+docs/prd/archive/               PRD v3.0, v4.0 PDFs, unchanged
+docs/prd/reviews/               review records
+docs/architecture, hld, lld, technical-specifications, agentic-operations, adr
+prototype/                      non-production review prototype
+apps/web/                       created after prototype approval
+```
+
+---
+
+## Appendix D — Recommended discovery frequency by family (DAT-015)
+
+These are starting points. The fastest safe interval is a floor for the scheduled read; event feeds should be used wherever the source offers them. The connector declares the real limits, and these values are reviewed against them (DEC-07).
+
+| Family | Recommended | Fastest safe | Why |
+|---|---|---|---|
+| Git repositories | Every 15 minutes (plus webhooks) | 5 minutes | Source allows about 5,000 calls an hour per installation; events cover pushes and pull requests |
+| Kubernetes | Event-driven watch, re-list every 15 minutes | 1 minute | Watching is cheap; the re-list repairs missed events |
+| Compute | Every 15 minutes | 5 minutes | Cloud describe calls are throttled per account and region; prefer change events |
+| Databases | Hourly | 15 minutes | Configuration changes rarely; metrics are collected separately |
+| Object storage | Every 6 hours | 60 minutes | Listing large buckets is slow and billed per request; use the provider's daily inventory report |
+| Kafka | Every 5 minutes for lag; hourly for layout | 1 minute | Lag is a metric; cluster layout changes slowly |
+| Caches (for example Redis) | Every 15 minutes | 5 minutes | Settings change rarely; hit rate and evictions come from monitoring |
+| Network and certificates | Hourly; certificate expiry daily | 15 minutes | Slow-changing |
+| Jobs | Every 15 minutes, or on completion events | 5 minutes | Results arrive as runs finish |
+| Costs | Daily | 6 hours | Billing exports are daily |
+| Incidents | Event-driven | 1 minute | Time-critical; webhooks from the incident tool |
+| Logs and metrics (user-defined) | Every 5 minutes, filtered at source | 1 minute | Volume and cost are the limit (DAT-008) |
+| Other or user-defined assets | Hourly | 15 minutes | Start slow; speed up only with evidence |
+
+Freshness mode (DAT-024) decides whether these are the polling speed (Scheduled), the polling floor under events (Real time), or the starting point that adapts to load (Balanced). Call budget: the default share is 1,500 calls an hour per connection and tenant until the connector declares otherwise. An estimate of calls an hour is: assets expected ÷ page size (100) × runs per hour.
+
+## Appendix E — Facts captured by every run (JOB-026)
+
+| Group | Fact |
+|---|---|
+| Identity | Run ID, data or asset type, schema version, collector and agent version, trigger (schedule, event, manual), actor or service identity, tenant, correlation ID, reason (for manual) |
+| Window | Collection mode (full or incremental); watermark field and clock; read from; read up to; overlap window; new watermark (or "not advanced"); retry attempt number out of maximum |
+| Time | Queued, started and finished times in source and collector clocks; duration; time waited for rate limits; time waited between attempts |
+| Volume | Records read, new, changed, unchanged, repeats removed, removals detected (full reads only); late records re-read; data volume |
+| Source load | Pages, calls, rate-limit responses, `Retry-After` values, throttle waits, call budget used for the hour |
+| Quality | Clock skew measured; records rejected with reasons; unknown or missing fields; coverage and freshness result |
+| Outcome | State (14 states), error class (access, rate limit, timeout, source error, data error), error detail with secrets redacted, whether retried, next scheduled run |
+| Integrity | Batch check value; cursor or page token at the end; idempotency key |
+| Schema | Schema version used and any records that did not fit it |
+
+## Appendix F — Authorization matrix (DEC-02, ACC-014)
+
+Y allowed. N denied server-side with a reason. Rule means the customer's own rule decides, not the L-level. Self-approval is always denied (GOV-003).
+
+| Action | L1 | L2 | L3 | L4 | L5 | Other condition |
+|---|---|---|---|---|---|---|
+| View inventory, dashboards, incidents in scope | Y | Y | Y | Y | Y | Within scope (ROL-001) |
+| Request evidence, comment, subscribe to reports | N | Y | Y | Y | Y | |
+| Request a pull request (rec.request) | N | Y | Y | Y | Y | |
+| Initiate stale classification | N | N | Y | Y | Y | Own scope for L3; all business units for L4 and L5 |
+| Mark Not Stale / Protect | N | N | Y | Y | Y | Justification required |
+| Approve or reject stale classification | N | N | N | N | Y | A different L5 from the initiator |
+| Unlock a protected asset; revoke an approval | N | N | N | N | Y | Justification; audited |
+| Approve a pull request | Rule | Rule | Rule | Rule | Rule | Repository reviewer rule; not the requester |
+| Approve a deployment | Rule | Rule | Rule | Rule | Rule | CI/CD environment rule; not the requester |
+| Pause, resume or run agents; manual rerun | N | N | N | N | N | Needs the agent operations administrator permission (any level) |
+| Share a saved view | N | N | Y | Y | Y | |
+| Define or change data types, asset types, discovery frequency | N | N | N | N | Y | Audited |
+| Change tenant settings, schedules, retry policy | N | N | N | Y (schedules) | Y | Audited |
+| Auditor read and export of audit and decisions | Role | Role | Role | Role | Role | The Auditor role (ROL-005), read-only |
+
+## Appendix G — Test-data catalogue (ACC-025)
+
+Every scenario has a synthetic data set and an expected result. Acceptance criteria cite scenarios by name.
+
+| Scenario | Data to build | Expected result |
+|---|---|---|
+| Overlap duplicates | Records straddling the 5-minute overlap window | Each appears once |
+| Clock skew | Source clock 30 s ahead and 30 s behind the collector | No gap, no duplicate; skew recorded; overlap grows beyond tolerance |
+| Out-of-order delivery | Pages returned newest-first and shuffled | Watermark equals the newest time read; nothing skipped |
+| Late data | A record arriving 20 min after its timestamp | Picked up by the next run; counted as late |
+| Deleted between full reads | A resource removed between two reconciliations | Marked missing in the next full read; dependent approvals invalidated (DAT-022) |
+| Failed run | Source returns 504 twice, then 401 | Two attempts retried, 401 not retried; watermark unchanged; next run resumes from the last good run |
+| Rate limit | Source answers 429 with `Retry-After` | Run slows, shows the wait, completes; other tenants unaffected |
+| Rerun no-op | Manual rerun returns identical data | Nothing invalidated |
+| Rerun with change | Manual rerun changes a bound value | Pending approvals invalidated |
+| Schema compatible | Add an optional field; widen a type | Old records readable; new version minor |
+| Schema breaking | Remove a field; narrow a type | Impact preview; L5 approval; new major version; nothing deleted; dependents show "field deprecated" |
+| Retention shorter than dual read | Type with 14-day retention and a breaking change | Dual read ends at 14 days |
+| Tenant isolation | Two tenants with overlapping names and IDs | No cross-tenant read or write through any API, queue, cache, export or agent tool |
+| Noisy neighbour | One tenant with a retry storm | Other tenants' runs start on time |
+| Persistent failure | Three consecutive failed runs | Alert sent; dependent views stale with age |
+| Restore | Restore from backup with newer evidence lost | Ledgers authoritative; unprovable pending approvals invalidated |
+| Collector out of window | BYOC collector three versions behind, then silent | Shown in Integrations with next steps |
+| Single-L5 tenant | Tenant with one L5 | L5-initiated request blocked with explanation and alert |

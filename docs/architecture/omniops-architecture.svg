@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 980" width="1500" height="980" font-family="Inter,Helvetica,Arial,sans-serif"><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4d5a54"/></marker><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b43c34"/></marker></defs><rect width="1500" height="980" fill="#fbfcfb"/>
+<text x="30" y="38" font-size="22" font-weight="700" fill="#17201c">OmniOps AI: architecture direction</text><text x="30" y="60" font-size="13" fill="#46524c">Implements ARC-001 to ARC-007 and DAT-004 to DAT-010. Technologies are candidates, not decisions (ARC-004). Read-only by default; no infrastructure executor.</text>
+<rect x="250" y="80" width="1030" height="110" rx="12" fill="#eaf2fb"/><text x="268" y="102" font-size="13" font-weight="700" fill="#2b3833">1. EXPERIENCE</text>
+<rect x="290" y="112" width="230" height="62" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="405.0" y="131.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Web app</text>
+<text x="405.0" y="150.0" text-anchor="middle" font-size="12.5" fill="#46524c">Dashboards, tables, approvals</text>
+<text x="405.0" y="166.0" text-anchor="middle" font-size="12.5" fill="#46524c">data catalog, agent ops center</text>
+<rect x="540" y="112" width="230" height="62" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="655.0" y="131.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Public API (REST / OpenAPI)</text>
+<text x="655.0" y="150.0" text-anchor="middle" font-size="12.5" fill="#46524c">Versioned, cursor paging</text>
+<text x="655.0" y="166.0" text-anchor="middle" font-size="12.5" fill="#46524c">idempotency keys</text>
+<rect x="790" y="112" width="230" height="62" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="905.0" y="131.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Notifications and digests</text>
+<text x="905.0" y="150.0" text-anchor="middle" font-size="12.5" fill="#46524c">In-app, email (opt-in)</text>
+<text x="905.0" y="166.0" text-anchor="middle" font-size="12.5" fill="#46524c">signed webhooks</text>
+<rect x="1040" y="112" width="220" height="62" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="1150.0" y="131.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Reports and exports</text>
+<text x="1150.0" y="150.0" text-anchor="middle" font-size="12.5" fill="#46524c">Filtered CSV, scheduled</text>
+<text x="1150.0" y="166.0" text-anchor="middle" font-size="12.5" fill="#46524c">reports</text>
+<rect x="250" y="205" width="1030" height="120" rx="12" fill="#eef6ec"/><text x="268" y="227" font-size="13" font-weight="700" fill="#2b3833">2. CONTROL</text>
+<rect x="290" y="240" width="210" height="70" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="395.0" y="263.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Durable scheduler</text>
+<text x="395.0" y="282.0" text-anchor="middle" font-size="12.5" fill="#46524c">Temporal or equivalent</text>
+<text x="395.0" y="298.0" text-anchor="middle" font-size="12.5" fill="#46524c">multi-day approvals</text>
+<rect x="520" y="240" width="250" height="70" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="645.0" y="263.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Identity and policy</text>
+<text x="645.0" y="282.0" text-anchor="middle" font-size="12.5" fill="#46524c">SSO, roles L1 to L5</text>
+<text x="645.0" y="298.0" text-anchor="middle" font-size="12.5" fill="#46524c">separation of duties</text>
+<rect x="785" y="240" width="200" height="70" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="885.0" y="269.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Tenant config + catalog</text>
+<text x="885.0" y="288.0" text-anchor="middle" font-size="12.5" fill="#46524c">Data + asset types, quotas</text>
+<rect x="1000" y="240" width="260" height="70" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="1130.0" y="263.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Approvals and audit</text>
+<text x="1130.0" y="282.0" text-anchor="middle" font-size="12.5" fill="#46524c">Payload + evidence hash, expiry</text>
+<text x="1130.0" y="298.0" text-anchor="middle" font-size="12.5" fill="#46524c">every change audited</text>
+<rect x="250" y="340" width="1030" height="120" rx="12" fill="#f6f0fa"/><text x="268" y="362" font-size="13" font-weight="700" fill="#2b3833">3. INTELLIGENCE</text>
+<rect x="290" y="375" width="240" height="70" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="410.0" y="398.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Bounded agents (read-only)</text>
+<text x="410.0" y="417.0" text-anchor="middle" font-size="12.5" fill="#46524c">Discovery, topology, FinOps,</text>
+<text x="410.0" y="433.0" text-anchor="middle" font-size="12.5" fill="#46524c">health, stale evidence, security</text>
+<rect x="545" y="375" width="200" height="70" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="645.0" y="398.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Retrieval</text>
+<text x="645.0" y="417.0" text-anchor="middle" font-size="12.5" fill="#46524c">Permission-filtered</text>
+<text x="645.0" y="433.0" text-anchor="middle" font-size="12.5" fill="#46524c">reads of stores</text>
+<rect x="760" y="375" width="230" height="70" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="875.0" y="398.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Evaluation + guardrails</text>
+<text x="875.0" y="417.0" text-anchor="middle" font-size="12.5" fill="#46524c">Tool grants, budgets,</text>
+<text x="875.0" y="433.0" text-anchor="middle" font-size="12.5" fill="#46524c">output schema checks</text>
+<rect x="1005" y="375" width="255" height="70" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="1132.5" y="398.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Recommendations</text>
+<text x="1132.5" y="417.0" text-anchor="middle" font-size="12.5" fill="#46524c">Findings, savings potential,</text>
+<text x="1132.5" y="433.0" text-anchor="middle" font-size="12.5" fill="#46524c">stale candidates (not approved)</text>
+<rect x="250" y="475" width="1030" height="140" rx="12" fill="#fdf4e6"/><text x="268" y="497" font-size="13" font-weight="700" fill="#2b3833">4. DATA</text>
+<rect x="290" y="512" width="220" height="80" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="400.0" y="540.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Connectors / collectors</text>
+<text x="400.0" y="559.0" text-anchor="middle" font-size="12.5" fill="#46524c">Read-only. First run full, then</text>
+<text x="400.0" y="575.0" text-anchor="middle" font-size="12.5" fill="#46524c">incremental from watermark</text>
+<rect x="525" y="512" width="200" height="80" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="625.0" y="540.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Normalization</text>
+<text x="625.0" y="559.0" text-anchor="middle" font-size="12.5" fill="#46524c">De-duplicate (overlap),</text>
+<text x="625.0" y="575.0" text-anchor="middle" font-size="12.5" fill="#46524c">schema version per type</text>
+<rect x="740" y="512" width="200" height="80" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="840.0" y="540.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Event bus</text>
+<text x="840.0" y="559.0" text-anchor="middle" font-size="12.5" fill="#46524c">Durable, replayable,</text>
+<text x="840.0" y="575.0" text-anchor="middle" font-size="12.5" fill="#46524c">dead-letter monitored</text>
+<rect x="955" y="512" width="305" height="80" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="1107.5" y="540.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Run records + logs</text>
+<text x="1107.5" y="559.0" text-anchor="middle" font-size="12.5" fill="#46524c">Mode, watermark, attempts, redacted</text>
+<text x="1107.5" y="575.0" text-anchor="middle" font-size="12.5" fill="#46524c">logs; resume from last good run</text>
+<rect x="250" y="630" width="1030" height="140" rx="12" fill="#eef1f0"/><text x="268" y="652" font-size="13" font-weight="700" fill="#2b3833">5. STORES</text>
+<rect x="290" y="676" width="290" height="84" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="435.0" y="706.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">PostgreSQL (authority)</text>
+<text x="435.0" y="725.0" text-anchor="middle" font-size="12.5" fill="#46524c">Tenants, inventory, catalog, approvals,</text>
+<text x="435.0" y="741.0" text-anchor="middle" font-size="12.5" fill="#46524c">savings ledger, audit index</text>
+<rect x="595" y="676" width="210" height="84" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="700.0" y="706.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">ClickHouse</text>
+<text x="700.0" y="725.0" text-anchor="middle" font-size="12.5" fill="#46524c">Logs, metrics, cost lines,</text>
+<text x="700.0" y="741.0" text-anchor="middle" font-size="12.5" fill="#46524c">trends (partitioned, TTL)</text>
+<rect x="820" y="676" width="200" height="84" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="920.0" y="706.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Graph store</text>
+<text x="920.0" y="725.0" text-anchor="middle" font-size="12.5" fill="#46524c">Topology, relationships,</text>
+<text x="920.0" y="741.0" text-anchor="middle" font-size="12.5" fill="#46524c">blast radius</text>
+<rect x="1035" y="676" width="225" height="84" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="1147.5" y="706.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Object storage</text>
+<text x="1147.5" y="725.0" text-anchor="middle" font-size="12.5" fill="#46524c">Evidence bundles, raw</text>
+<text x="1147.5" y="741.0" text-anchor="middle" font-size="12.5" fill="#46524c">payloads; crypto-erase</text>
+<rect x="250" y="785" width="1030" height="100" rx="12" fill="#fbeceb"/><text x="268" y="807" font-size="13" font-weight="700" fill="#2b3833">6. ACTION (after human approval only)</text>
+<rect x="290" y="820" width="300" height="56" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="440.0" y="842.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Billing-verified savings</text>
+<text x="440.0" y="861.0" text-anchor="middle" font-size="12.5" fill="#46524c">Realized ledger, never summed with potential</text>
+<rect x="610" y="820" width="300" height="56" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="760.0" y="842.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Recorded human gates</text>
+<text x="760.0" y="861.0" text-anchor="middle" font-size="12.5" fill="#46524c">Stale: L3-L5 initiate, a different L5 approves</text>
+<rect x="930" y="820" width="330" height="56" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="1095.0" y="842.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Pull request creation</text>
+<text x="1095.0" y="861.0" text-anchor="middle" font-size="12.5" fill="#46524c">Merge and deploy stay in customer CI/CD</text>
+<rect x="20" y="205" width="215" height="690" rx="12" fill="#f3f3f3" stroke="#b9bfbc" stroke-dasharray="6 4"/><text x="36" y="229" font-size="13" font-weight="700" fill="#2b3833">CUSTOMER ENVIRONMENT</text>
+<rect x="35" y="240" width="185" height="50" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="127.5" y="259.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Clouds</text>
+<text x="127.5" y="278.0" text-anchor="middle" font-size="12.5" fill="#46524c">AWS, Azure, GCP</text>
+<rect x="35" y="298" width="185" height="50" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="127.5" y="317.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Kubernetes, DBs</text>
+<text x="127.5" y="336.0" text-anchor="middle" font-size="12.5" fill="#46524c">Kafka, caches</text>
+<rect x="35" y="356" width="185" height="50" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="127.5" y="375.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Code + CI/CD</text>
+<text x="127.5" y="394.0" text-anchor="middle" font-size="12.5" fill="#46524c">GitHub, GitLab</text>
+<rect x="35" y="414" width="185" height="50" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="127.5" y="433.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Observability</text>
+<text x="127.5" y="452.0" text-anchor="middle" font-size="12.5" fill="#46524c">Datadog, Splunk, Prometheus</text>
+<rect x="35" y="472" width="185" height="50" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="127.5" y="491.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">Tickets, billing</text>
+<text x="127.5" y="510.0" text-anchor="middle" font-size="12.5" fill="#46524c">Jira, PagerDuty, exports</text>
+<rect x="35" y="545" width="185" height="70" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="127.5" y="568.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">BYOC collector</text>
+<text x="127.5" y="587.0" text-anchor="middle" font-size="12.5" fill="#46524c">Outbound-only, local</text>
+<text x="127.5" y="603.0" text-anchor="middle" font-size="12.5" fill="#46524c">credentials, heartbeat</text>
+<path d="M127,530 L127,545" stroke="#4d5a54" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<text x="135" y="541" font-size="12" font-weight="600" fill="#2b3833">read-only</text>
+<text x="36" y="650" font-size="12" fill="#46524c">In SaaS mode, hosted collectors</text><text x="36" y="667" font-size="12" fill="#46524c">replace this box (ARC-006).</text>
+<rect x="1300" y="205" width="185" height="160" rx="12" fill="#f3f3f3" stroke="#b9bfbc" stroke-dasharray="6 4"/><text x="1316" y="229" font-size="13" font-weight="700" fill="#2b3833">EXTERNAL SERVICES</text>
+<rect x="1315" y="240" width="155" height="56" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="1392.5" y="262.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">LLM endpoint</text>
+<text x="1392.5" y="281.0" text-anchor="middle" font-size="12.5" fill="#46524c">Region-aware</text><text x="1392.5" y="294" text-anchor="middle" font-size="12.5" fill="#46524c">or customer-hosted</text>
+<rect x="1315" y="304" width="155" height="50" rx="8" fill="#fff" stroke="#9aa5a0" stroke-width="1.5"/>
+<text x="1392.5" y="323.0" text-anchor="middle" font-size="15" font-weight="600" fill="#17201c">SIEM / email</text>
+<text x="1392.5" y="342.0" text-anchor="middle" font-size="12.5" fill="#46524c">Optional delivery</text>
+<path d="M220,580 L290,560" stroke="#4d5a54" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M510,552 L525,552" stroke="#4d5a54" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M725,552 L740,552" stroke="#4d5a54" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M840,592 L840,630" stroke="#4d5a54" stroke-width="1.8" fill="none"/>
+<path d="M435,630 L1147,630" stroke="#4d5a54" stroke-width="1.8" fill="none"/>
+<path d="M435,630 L435,676" stroke="#4d5a54" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M700,630 L700,676" stroke="#4d5a54" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M920,630 L920,676" stroke="#4d5a54" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M1147,630 L1147,676" stroke="#4d5a54" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<text x="870" y="623" font-size="12" font-weight="600" fill="#2b3833">persist</text>
+<path d="M530,410 L545,410" stroke="#4d5a54" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M745,410 L760,410" stroke="#4d5a54" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M990,410 L1005,410" stroke="#4d5a54" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M655,174 L655,240" stroke="#4d5a54" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M1130,375 L1130,310" stroke="#4d5a54" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<text x="1138" y="350" font-size="12" font-weight="600" fill="#2b3833">proposes</text>
+<path d="M290,275 L262,275 L262,530 L290,530" stroke="#4d5a54" stroke-width="1.8" fill="none" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="257" y="470" font-size="12" font-weight="600" fill="#2b3833" transform="rotate(-90 257 470)" text-anchor="middle">schedules runs</text>
+<path d="M1260,275 L1272,275 L1272,848 L1260,848" stroke="#b43c34" stroke-width="1.8" fill="none" marker-end="url(#ar)"/>
+<text x="1276" y="560" font-size="12" font-weight="600" fill="#b43c34" transform="rotate(90 1276 560)" text-anchor="middle">approved only</text>
+
+<text x="30" y="935" font-size="12.5" fill="#46524c">Dashed: control or optional flows. Red: the only path from analysis to action; it needs a recorded human approval bound to the evidence.</text></svg>

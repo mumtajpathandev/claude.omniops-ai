@@ -1,0 +1,18 @@
+{
+  "name": "omniops",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "OmniOps AI monorepo",
+  "engines": { "node": ">=22.18" },
+  "packageManager": "pnpm@10",
+  "scripts": {
+    "test": "node --disable-warning=ExperimentalWarning --test \"packages/*/test/*.test.ts\" \"apps/api/test/*.test.ts\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "check:prd": "node tools/check-prd-ids.ts",
+    "check:trace": "node tools/trace.ts",
+    "api": "node --disable-warning=ExperimentalWarning apps/api/src/main.ts",
+    "prototype:build": "node apps/prototype/build.cjs",
+    "ci": "pnpm check:prd && pnpm typecheck && pnpm test && pnpm check:trace"
+  }
+}
