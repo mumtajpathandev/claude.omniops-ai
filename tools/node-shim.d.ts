@@ -34,12 +34,16 @@ declare module 'node:fs' {
   export function readFileSync(p: string, enc: 'utf8'): string;
   export function readdirSync(p: string): string[];
   export function existsSync(p: string): boolean;
+  export function mkdirSync(p: string, o?: { recursive?: boolean }): void;
+}
+declare module 'node:path' {
+  export function dirname(p: string): string;
 }
 declare module 'node:sqlite' {
   export class DatabaseSync {
     constructor(path: string);
     exec(sql: string): void;
-    prepare(sql: string): { run(...a: unknown[]): unknown; get(...a: unknown[]): any; all(...a: unknown[]): any[] };
+    prepare(sql: string): { run(...a: unknown[]): { changes: number | bigint }; get(...a: unknown[]): any; all(...a: unknown[]): any[] };
     close(): void;
   }
 }

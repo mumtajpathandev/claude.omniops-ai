@@ -51,5 +51,14 @@ export class Store {
   listAudit(tenantId: string): AuditEvent[] {
     return this.db.prepare('SELECT json FROM audit WHERE tenant_id = ? ORDER BY at DESC, id').all(tenantId).map((r) => JSON.parse(r.json) as AuditEvent);
   }
+  /** Removes only rows whose id starts with `prefix`. Used to unload sample data without touching real data. */
+  deleteByIdPrefix(prefix: string): number {
+    const like = `${prefix.replace(/[\\%_]/g, '\\$&')}%`;
+    let n = 0;
+    for (const [table, col] of [['types', 'id'], ['runs', 'run_id'], ['stale', 'asset_id'], ['audit', 'id']] as const) {
+      n += Number(this.db.prepare(`DELETE FROM ${table} WHERE ${col} LIKE ? ESCAPE '\\'`).run(like).changes);
+    }
+    return n;
+  }
   close(): void { this.db.close(); }
 }

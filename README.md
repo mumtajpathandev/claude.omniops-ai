@@ -31,6 +31,7 @@ Requires Node 22.18 or newer (it runs TypeScript directly) and `tsc` for type ch
 pnpm run ci          # PRD id check, typecheck, tests, traceability
 pnpm test            # tests only
 pnpm test:coverage   # tests with a coverage gate (lines 99, branches 98, functions 99); currently 100 / 99.6 / 100
+pnpm sample [true|false]  # load (default) or remove the demo data; real data is never touched
 pnpm api             # dev API on :8080 (dev principals, simulated source)
 pnpm prototype:build # rebuild apps/prototype/index.html
 ```
