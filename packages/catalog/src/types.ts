@@ -8,6 +8,8 @@ export interface FieldDef {
   name: string;
   type: FieldType;
   sensitive?: boolean;
+  /** People own this field, so a bulk upload may set it. Discovered fields (managed false) come only from the source (DAT-030). */
+  managed?: boolean;
   required?: boolean;
   default?: string;
   choices?: string[];
