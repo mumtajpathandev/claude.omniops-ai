@@ -4,7 +4,8 @@ import { ROLE_RANK, hasRole, type AuditEvent, type Principal } from '@omniops/do
 /** Notifications (MASTER-PRD NTF-004 to NTF-009). Email is the default channel. */
 
 export type Topic = 'asset-change' | 'admin-change' | 'approval-decided' | 'approval-needed';
-export type Status = 'queued' | 'sent' | 'failed';
+/** held: waiting for quiet hours to end or for the digest. in-app: shown in the app only, by the person's choice. */
+export type Status = 'queued' | 'sent' | 'failed' | 'held' | 'in-app';
 
 export interface Notification {
   id: string; tenantId: string; to: string; email: string; topic: Topic;
@@ -82,3 +83,4 @@ export class OutboxMailer implements Mailer {
   async send(m: Message): Promise<void> { this.sent.push(m); }
 }
 export * from './config.ts';
+export * from './prefs.ts';

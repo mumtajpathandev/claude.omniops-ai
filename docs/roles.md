@@ -34,27 +34,27 @@ Every person in a tenant has **one level** and **any number of named roles**.
 
 Agent operations, audit, and the repository and deployment rules are **not** included in tenant-admin on purpose, so an administrator cannot also approve their own code or read the audit trail by default.
 
-## Roles the PRD needs that do not exist yet: 6 (proposed, DEC-20)
+## Roles considered and not added (decided 7 Dec 2026, DEC-20)
 
-| Proposed role | Why the PRD implies it | Today it falls to |
-|---|---|---|
-| integration-admin | The "integration administrator" persona: connect sources, set scopes and credentials references, test connections (ROL-004, UX-014) | tenant-admin |
-| catalog-admin | Define and change data types and asset types, frequency, schema changes (DAT-004 to DAT-023) | L5 by level |
-| finops-admin | Budgets, allocation rules, cost-line sources, savings ledger imports (FIN, UX-008) | Nobody; not built |
-| governance-admin | Protected-asset rules, retention, access reviews, report schedules (UX-009, UX-015, ROL-007) | tenant-admin |
-| dashboard-publisher | Publish locked organisation widgets and baseline views (DSH-003) | Nobody; not built |
-| break-glass | Time-limited elevated access, justified and audited; never bypasses a gate (ROL-006) | Nobody; not built |
+No further roles now. Each page that needs its own administrator gets one named role, a "master user" for that page:
+
+| Page | Master role |
+|---|---|
+| MCP repository | mcp-dashboard-admin |
+| Bulk upload | data-import-admin |
+
+Left out for now: integration-admin, catalog-admin, finops-admin, governance-admin, dashboard-publisher, break-glass. Their work stays with tenant-admin and L5. A new role is added only when a page needs a different person to run it.
+
+## Default access
+
+Everyone in the organisation's directory is a **viewer** by default: level L1, no named roles, read access (ROL-014). People are read from the organisation's own identity platform: single sign-on claims, SCIM, Microsoft Entra ID or Teams through Microsoft Graph, Google Workspace or Okta (ROL-015). A person who leaves the directory loses access at the next sync.
 
 ## Totals
 
 | | Count |
 |---|---|
 | Levels | 5 (one per person) |
-| Named roles today | 8 |
-| Named roles proposed | 6 |
-| **Roles a tenant can grant once all are built** | **14 named, plus the level** |
-
-Outside the tenant (not granted by tenant admins): platform support staff (time-boxed, tenant-approved, ARC-010) and service identities for agents and collectors (ROL-003).
+| Named roles | 8 |
 
 ## Healthy minimum for a tenant
 
@@ -62,8 +62,6 @@ Outside the tenant (not granted by tenant admins): platform support staff (time-
 - At least 1 L5, ideally 2. One is allowed, because a tenant administrator can decide that L5's request.
 - 1 agent-admin and 1 auditor, held by people other than the administrators when the customer wants strict separation.
 
-## Open questions
+## Open question
 
-1. Are the six proposed roles wanted, or should some stay inside tenant-admin?
-2. "mcp-dashboard-admin" is read as the administrator of the MCP repository. If it means the administrator of dashboards as well, dashboard-publisher merges into it.
-3. Should a tenant be able to define its own custom roles from a menu of permissions? Not built; the fixed list is easier to audit.
+May a tenant define its own roles from a menu of permissions? Not built; the fixed list is easier to audit.

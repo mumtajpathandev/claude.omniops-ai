@@ -1,9 +1,26 @@
 import { DatabaseSync } from 'node:sqlite';
 import type { AuditEvent, RoleName, StaleRecord } from '@omniops/domain';
-import type { TypeDefinition } from '@omniops/catalog';
+import type { BulkOptions, BulkPlan, TypeDefinition } from '@omniops/catalog';
 import type { RunRecord } from '@omniops/collector';
-import type { MailConfig, Notification } from '@omniops/notify';
+import type { MailConfig, Notification, Prefs } from '@omniops/notify';
 import type { McpEntry } from '@omniops/mcp';
+
+/** A bulk upload and where it is in review (MASTER-PRD DAT-034, DAT-035, Appendix K). */
+export interface UploadRecord {
+  id: string; tenantId: string; typeId: string; typeName: string; fileName: string; fileHash: string;
+  submittedBy: string; submittedAt: string;
+  status: 'pending' | 'approved' | 'rejected' | 'undone' | 'refused';
+  options: BulkOptions; table: string[][]; plan: BulkPlan; planHash: string;
+  decidedBy?: string; decidedAt?: string; reason?: string;
+  /** What approval wrote, per asset, so the batch can be undone. before is null when the asset was created. */
+  applied?: { key: string; before: Record<string, string> | null; after: Record<string, string> }[];
+  /** The file exactly as it arrived (base64), kept as evidence with its hash (DAT-035). */
+  fileBase64: string;
+  /** Every step of the run, in order, with times (DAT-035, JOB-020 style). Never edited, only appended. */
+  log: { at: string; level: 'info' | 'warning' | 'error'; step: string; message: string }[];
+  /** Assets an undo left alone because they changed again after the upload. */
+  skipped?: string[];
+}
 
 /**
  * Tenant-scoped persistence. Every method takes the tenant id and every query filters on it,
@@ -22,6 +39,8 @@ export class Store {
       CREATE TABLE IF NOT EXISTS tenant_config (tenant_id TEXT NOT NULL, key TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (tenant_id, key));
       CREATE TABLE IF NOT EXISTS role_grants (tenant_id TEXT NOT NULL, user_id TEXT NOT NULL, role TEXT NOT NULL, PRIMARY KEY (tenant_id, user_id, role));
       CREATE TABLE IF NOT EXISTS mcp (tenant_id TEXT NOT NULL, id TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+      CREATE TABLE IF NOT EXISTS uploads (tenant_id TEXT NOT NULL, id TEXT NOT NULL, submitted_at TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+      CREATE TABLE IF NOT EXISTS managed (tenant_id TEXT NOT NULL, type_id TEXT NOT NULL, key TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (tenant_id, type_id, key));
       CREATE TABLE IF NOT EXISTS audit (tenant_id TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
     `);
   }
@@ -67,6 +86,13 @@ export class Store {
   listNotifications(tenantId: string, userId: string): Notification[] {
     return this.db.prepare('SELECT json FROM notifications WHERE tenant_id = ? AND to_user = ? ORDER BY created_at DESC, id').all(tenantId, userId).map((r) => JSON.parse(r.json) as Notification);
   }
+  getPrefs(tenantId: string, userId: string): Prefs | null {
+    const r = this.db.prepare('SELECT json FROM tenant_config WHERE tenant_id = ? AND key = ?').get(tenantId, `prefs:${userId}`);
+    return r ? (JSON.parse(r.json) as Prefs) : null;
+  }
+  putPrefs(tenantId: string, userId: string, p: Prefs): void {
+    this.db.prepare('INSERT OR REPLACE INTO tenant_config (tenant_id, key, json) VALUES (?, ?, ?)').run(tenantId, `prefs:${userId}`, JSON.stringify(p));
+  }
   getMailConfig(tenantId: string): MailConfig | null {
     const r = this.db.prepare("SELECT json FROM tenant_config WHERE tenant_id = ? AND key = 'mail'").get(tenantId);
     return r ? (JSON.parse(r.json) as MailConfig) : null;
@@ -106,11 +132,37 @@ export class Store {
   listMcp(tenantId: string): McpEntry[] {
     return this.db.prepare('SELECT json FROM mcp WHERE tenant_id = ? ORDER BY id').all(tenantId).map((r) => JSON.parse(r.json) as McpEntry);
   }
+  /** Values of managed fields that people own (set by approved bulk uploads), by asset key (DAT-030). */
+  /** Values people own for an asset (managed fields), by field id. Written only by an approved bulk upload (DAT-030, DAT-034). */
+  getManaged(tenantId: string, typeId: string, key: string): Record<string, string> | null {
+    const r = this.db.prepare('SELECT json FROM managed WHERE tenant_id = ? AND type_id = ? AND key = ?').get(tenantId, typeId, key);
+    return r ? (JSON.parse(r.json) as Record<string, string>) : null;
+  }
+  listManaged(tenantId: string, typeId: string): { key: string; values: Record<string, string> }[] {
+    return this.db.prepare('SELECT key, json FROM managed WHERE tenant_id = ? AND type_id = ? ORDER BY key').all(tenantId, typeId)
+      .map((r) => ({ key: r.key as string, values: JSON.parse(r.json) as Record<string, string> }));
+  }
+  putManaged(tenantId: string, typeId: string, key: string, values: Record<string, string>): void {
+    this.db.prepare('INSERT OR REPLACE INTO managed (tenant_id, type_id, key, json) VALUES (?, ?, ?, ?)').run(tenantId, typeId, key, JSON.stringify(values));
+  }
+  deleteManaged(tenantId: string, typeId: string, key: string): void {
+    this.db.prepare('DELETE FROM managed WHERE tenant_id = ? AND type_id = ? AND key = ?').run(tenantId, typeId, key);
+  }
+  putUpload(u: UploadRecord): void {
+    this.db.prepare('INSERT OR REPLACE INTO uploads (tenant_id, id, submitted_at, json) VALUES (?, ?, ?, ?)').run(u.tenantId, u.id, u.submittedAt, JSON.stringify(u));
+  }
+  getUpload(tenantId: string, id: string): UploadRecord | null {
+    const r = this.db.prepare('SELECT json FROM uploads WHERE tenant_id = ? AND id = ?').get(tenantId, id);
+    return r ? (JSON.parse(r.json) as UploadRecord) : null;
+  }
+  listUploads(tenantId: string): UploadRecord[] {
+    return this.db.prepare('SELECT json FROM uploads WHERE tenant_id = ? ORDER BY submitted_at DESC, id').all(tenantId).map((r) => JSON.parse(r.json) as UploadRecord);
+  }
   /** Removes only rows whose id starts with `prefix`. Used to unload sample data without touching real data. */
   deleteByIdPrefix(prefix: string): number {
     const like = `${prefix.replace(/[\\%_]/g, '\\$&')}%`;
     let n = 0;
-    for (const [table, col] of [['types', 'id'], ['runs', 'run_id'], ['stale', 'asset_id'], ['audit', 'id'], ['mcp', 'id']] as const) {
+    for (const [table, col] of [['types', 'id'], ['runs', 'run_id'], ['stale', 'asset_id'], ['audit', 'id'], ['mcp', 'id'], ['uploads', 'id']] as const) {
       n += Number(this.db.prepare(`DELETE FROM ${table} WHERE ${col} LIKE ? ESCAPE '\\'`).run(like).changes);
     }
     return n;

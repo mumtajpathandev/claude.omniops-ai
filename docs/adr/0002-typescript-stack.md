@@ -1,6 +1,6 @@
 # ADR-0002: TypeScript for the backend packages and API
 
-Status: accepted provisionally, 7 Dec 2026. **Departs from the PRD's candidate list (ARC-004), which names FastAPI (Python) for the API. Needs product owner confirmation.**
+Status: accepted. Confirmed by the product owner on 7 Dec 2026 (DEC-21: TypeScript backend; FastAPI dropped from ARC-004).
 
 Context: the build environment has no network, so no dependencies can be installed. Node 22 runs TypeScript directly, and has `node:test`, `node:http` and `node:sqlite` built in. Python had no web framework installed.
 

@@ -17,6 +17,7 @@
     "prototype:build": "node apps/prototype/build.cjs",
     "ci": "pnpm check:prd && pnpm typecheck && pnpm test:coverage && pnpm check:trace",
     "test:coverage": "node --disable-warning=ExperimentalWarning --experimental-test-coverage --test-coverage-lines=99 --test-coverage-branches=98 --test-coverage-functions=99 --test-coverage-exclude=\"**/test/**\" --test-coverage-exclude=\"tools/**\" --test \"packages/*/test/*.test.ts\" \"apps/api/test/*.test.ts\"",
+    "review": "node --disable-warning=ExperimentalWarning tools/review.ts",
     "sample": "node --disable-warning=ExperimentalWarning tools/sample-data.ts"
   }
 }

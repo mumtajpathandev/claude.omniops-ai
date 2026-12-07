@@ -6,3 +6,8 @@
 4. Keep `packages/*` free of I/O so they stay testable and portable.
 5. Never decide authorization outside `packages/domain`.
 6. Mark anything unverified honestly (for example "not yet run against PostgreSQL").
+
+
+## Before every commit: four-step review (PRD DOC-010)
+
+Run `pnpm review`. It runs the mechanical checks and tells you what to judge: (1) requirements and documents, (2) code correctness and security, (3) tests and checks, (4) experience and the prototype. Fix every comment before committing and list the four steps in the commit message.

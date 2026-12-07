@@ -49,3 +49,25 @@ test('mailerFor: no settings or outbox use the default; unsendable providers fai
     await assert.rejects(() => mailerFor(wh, fallback).send({ to: 'x', subject: 's', body: 'b' }) as Promise<void>);
   } finally { g.fetch = real; }
 });
+
+test('resend: needs a vault reference, reads the key from the vault, posts to Resend, reports failures', async () => {
+  assert.match(err({ provider: 'resend', ...base }), /secretRef/);
+  const ok = validateMailConfig({ provider: 'resend', ...base, fromName: 'OmniOps', secretRef: 'vault:mail/resend' });
+  assert.equal(ok.ok, true);
+  const cfg = (ok as any).config as MailConfig;
+  const fallback = new OutboxMailer();
+  const msg = { to: 'chen@acme.example', subject: 'S', body: 'B' };
+  await assert.rejects(() => mailerFor(cfg, fallback).send(msg) as Promise<void>, /not available in the vault/);
+  const g = globalThis as any; const real = g.fetch; const calls: any[] = [];
+  try {
+    g.fetch = async (u: string, i: any) => { calls.push([u, i]); return { status: 200 }; };
+    await mailerFor(cfg, fallback, () => 'KEY').send(msg);
+    assert.equal(calls[0][0], 'https://api.resend.com/emails');
+    assert.equal(calls[0][1].headers.authorization, 'Bearer KEY');
+    assert.equal(JSON.parse(calls[0][1].body).from, 'OmniOps <ops@acme.example>');
+    await mailerFor({ ...cfg, fromName: undefined } as any, fallback, () => 'KEY').send(msg);
+    assert.equal(JSON.parse(calls[1][1].body).from, 'ops@acme.example');
+    g.fetch = async () => ({ status: 422 });
+    await assert.rejects(() => mailerFor(cfg, fallback, () => 'KEY').send(msg) as Promise<void>, /Resend answered 422/);
+  } finally { g.fetch = real; }
+});

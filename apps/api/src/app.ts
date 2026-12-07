@@ -1,11 +1,12 @@
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   approve, auditEvent, authorize, initiate, onEvidenceChanged, protect, reject, unlock, withdraw, revoke,
   directRolesOf, hasRole, ROLE_NAMES, type Action, type AuditEvent, type Principal, type Result, type RoleName, type StaleRecord, type Transition,
 } from '@omniops/domain';
 import {
-  applySchema, checkFrequency, impactPreview, parseFieldLines, slug, validateDefinition,
+  applySchema, planBulk, parseCsv, readXlsx, rejectedCsv, templateCsv, writeXlsx, type BulkOptions, type BulkPlan,
+  checkFrequency, impactPreview, parseFieldLines, slug, validateDefinition,
   type FieldDef, type TypeDefinition,
 } from '@omniops/catalog';
 import {
@@ -13,9 +14,9 @@ import {
   type Clock, type Connector, type RunMode,
 } from '@omniops/collector';
 import { clientConfig, fingerprintOf, transition as mcpMove, validateEntry as validateMcp, agentTools, blockedForAgents, type McpEntry } from '@omniops/mcp';
-import { deliver, mailerFor, notificationsFor, OutboxMailer, SENDABLE, validateMailConfig, type Mailer } from '@omniops/notify';
+import { deliver, digestOf, disposition, mailerFor, validatePrefs, notificationsFor, OutboxMailer, SENDABLE, validateMailConfig, type Mailer } from '@omniops/notify';
 import type { Directory } from './auth.ts';
-import { Store } from './store.ts';
+import { Store, type UploadRecord } from './store.ts';
 
 export interface Deps {
   store: Store;
@@ -26,6 +27,13 @@ export interface Deps {
   connectorFor: (tenantId: string, source: string, scope: string) => Connector;
   /** Email delivery. Defaults to an in-memory outbox until a provider is chosen (NTF-009). */
   mailer?: Mailer;
+  /** Looks up a vault reference such as vault:mail/resend. Production reads the host's secret store; never the database. */
+  secret?: (ref: string) => string | undefined;
+  /**
+   * The organisation's identity source (SSO claims, Microsoft Graph / Teams, SCIM, Google Workspace). Anyone it vouches for who is
+   * not yet known gets the default **viewer** access: level L1, no named roles, read access only (ROL-014, ROL-015).
+   */
+  identify?: (id: string) => { tenantId: string; email?: string } | undefined;
 }
 
 class HttpError extends Error {
@@ -34,6 +42,8 @@ class HttpError extends Error {
 }
 
 const MIN = 60_000;
+/** Largest request body in characters: a 10 MB file as base64 plus headroom (DAT-029). */
+const MAX_BODY = 15_000_000;
 
 export function createApp(deps: Deps): { server: Server; sink: RecordSink; watermarks: WatermarkStore; failures: FailureTracker; mailer: Mailer; idle: () => Promise<void> } {
   const { store, directory } = deps;
@@ -62,9 +72,11 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
   const audit = (e: AuditEvent) => {
     store.addAudit(e);
     const members = [...directory.values()].filter((m) => m.tenantId === e.tenantId).map(resolve);
-    for (const n of notificationsFor(e, { members, initiatorOf: (x) => store.getStale(x.tenantId, x.target)?.initiatorId })) {
+    for (const n of notificationsFor(e, { members, initiatorOf: (x) => store.getStale(x.tenantId, x.target)?.initiatorId ?? store.getUpload(x.tenantId, x.target)?.submittedBy })) {
       if (!store.addNotification(n)) continue;
-      const job = deliver(n, mailerFor(store.getMailConfig(n.tenantId), mailer)).then((done) => store.updateNotification(done)).finally(() => inflight.delete(job));
+      const held = disposition(n, store.getPrefs(n.tenantId, n.to), clock.now());
+      if (held !== 'send') { store.updateNotification({ ...n, status: held === 'hold' ? 'held' : 'in-app' }); continue; }
+      const job = deliver(n, mailerFor(store.getMailConfig(n.tenantId), mailer, deps.secret)).then((done) => store.updateNotification(done)).finally(() => inflight.delete(job));
       inflight.add(job);
     }
   };
@@ -107,7 +119,11 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
     if (method === 'GET' && path === '/v1/health') return { status: 200, json: { ok: true } };
 
     const pid = req.headers['x-principal'];
-    const found = typeof pid === 'string' ? directory.get(pid) : undefined;
+    let found = typeof pid === 'string' ? directory.get(pid) : undefined;
+    if (!found && typeof pid === 'string') {
+      const who = deps.identify?.(pid);
+      if (who) { found = { id: pid, tenantId: who.tenantId, role: 'L1', ...(who.email ? { email: who.email } : {}) }; directory.set(pid, found); }
+    }
     if (!found) throw new HttpError(401, 'UNAUTHENTICATED', 'Unknown or missing principal.');
     const p = resolve(found);
     const seg = path.split('/').filter(Boolean); // ['v1', ...]
@@ -126,8 +142,25 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
       }
       if (seg[3] === 'schema' && method === 'PUT') return { status: 200, json: changeSchema(p, id, body) };
       if (seg[3] === 'schedule' && method === 'PATCH') return { status: 200, json: changeSchedule(p, id, body) };
+      if (seg[3] === 'bulk-template' && method === 'GET') {
+        need(p, 'import.submit', p.tenantId);
+        const t = typeOr404(p, id); const rows = parseCsv(templateCsv(t));
+        return { status: 200, json: { fileName: `${slug(t.name)}-template`, csv: templateCsv(t), xlsxBase64: toBase64(writeXlsx(rows)) } };
+      }
+      if (seg[3] === 'uploads' && seg.length === 4 && method === 'POST') return { status: 200, json: submitUpload(p, id, body) };
+      if (seg[3] === 'upload-preview' && method === 'POST') return { status: 200, json: previewUpload(p, id, body) };
       if (seg[3] === 'runs' && method === 'POST') return { status: 201, json: await startRun(p, id, body) };
       if (seg[3] === 'runs' && method === 'GET') { need(p, 'view', p.tenantId); typeOr404(p, id); return { status: 200, json: store.listRuns(p.tenantId, id) }; }
+    }
+
+    // ---- bulk uploads (DAT-029 to DAT-037) ----
+    if (seg[1] === 'uploads') {
+      if (seg.length === 2 && method === 'GET') { need(p, 'view', p.tenantId); return { status: 200, json: store.listUploads(p.tenantId).map((u) => (mayReadUploads(p) ? uploadView(u) : uploadSummary(u))) }; }
+      const up = store.getUpload(p.tenantId, seg[2] ?? '');
+      if (!up) throw new HttpError(404, 'NOT_FOUND', 'No such upload.');
+      if (seg.length === 3 && method === 'GET') { need(p, 'view', p.tenantId); if (!mayReadUploads(p)) throw new HttpError(403, 'ROLE_TOO_LOW', 'Upload details are for submitters, approvers and auditors.'); return { status: 200, json: { ...uploadView(up), rejectedCsv: up.plan.counts.rejected ? rejectedCsv(up.plan, up.table) : '' } }; }
+      if (seg.length === 4 && seg[3] === 'evidence' && method === 'GET') return { status: 200, json: evidenceFor(p, up) };
+      if (seg.length === 4 && method === 'POST' && ['approve', 'reject', 'undo'].includes(seg[3]!)) return { status: 200, json: decideUpload(p, up, seg[3] as 'approve', body) };
     }
 
     // ---- stale governance ----
@@ -234,11 +267,169 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
       }
     }
 
+    if (seg[1] === 'notifications' && seg[2] === 'preferences' && seg.length === 3) {
+      if (method === 'GET') return { status: 200, json: store.getPrefs(p.tenantId, p.id) ?? {} };
+      if (method === 'PUT') {
+        const r = validatePrefs(body);
+        if (!r.ok) throw new HttpError(422, 'INVALID_PREFERENCES', r.error);
+        store.putPrefs(p.tenantId, p.id, r.prefs);
+        return { status: 200, json: r.prefs };
+      }
+    }
+    // Sends the caller's held notifications as one digest email. A schedule calls the same operation each morning (NTF-012).
+    if (seg[1] === 'notifications' && seg[2] === 'digest' && seg.length === 3 && method === 'POST') {
+      const held = store.listNotifications(p.tenantId, p.id).filter((n) => n.status === 'held');
+      if (!held.length) return { status: 200, json: { sent: 0 } };
+      const d = digestOf(held);
+      const out = await deliver({ ...held[0]!, id: `digest-${randomUUID()}`, subject: d.subject, body: d.body }, mailerFor(store.getMailConfig(p.tenantId), mailer, deps.secret));
+      for (const n of held) store.updateNotification({ ...n, status: out.status, ...(out.error ? { error: out.error } : {}) });
+      return { status: 200, json: { sent: held.length, status: out.status } };
+    }
     if (seg[1] === 'notifications' && seg.length === 2 && method === 'GET') return { status: 200, json: store.listNotifications(p.tenantId, p.id) };
 
     if (seg[1] === 'audit' && method === 'GET') { need(p, 'audit.read', p.tenantId); return { status: 200, json: store.listAudit(p.tenantId) }; }
     throw new HttpError(404, 'NOT_FOUND', 'Not found.');
   }
+
+  // ---- bulk upload helpers ----
+  const toBase64 = (b: Uint8Array): string => { let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
+  const fromBase64 = (s: string): Uint8Array => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const uploadView = (u: UploadRecord) => { const { table: _t, fileBase64: _f, ...rest } = u; return rest; };
+  /** Row values can include sensitive fields, so only submitters, approvers and auditors see them. Everyone else sees that uploads exist. */
+  const mayReadUploads = (p: Principal): boolean => ['import.submit', 'import.approve', 'audit.read'].some((a) => authorize(p, a as Action, { tenantId: p.tenantId }).allowed);
+  const uploadSummary = (u: UploadRecord) => { const { plan: _p, log: _l, ...rest } = uploadView(u); return { ...rest, counts: u.plan.counts }; };
+  const planHashOf = (plan: BulkPlan) => createHash('sha256').update(JSON.stringify(plan.rows.map((r) => [r.key, r.action, r.changes]))).digest('hex');
+
+  /** What exists now: collected assets plus manually registered ones, with the values people own. */
+  function existingFor(tenantId: string, t: TypeDefinition) {
+    const keys = new Set([...sink.list(tenantId, t.id).map((r) => r.id), ...store.listManaged(tenantId, t.id).map((m) => m.key)]);
+    return [...keys].map((key) => ({ key, managed: store.getManaged(tenantId, t.id, key) ?? {} }));
+  }
+  function readTable(b: any): { table: string[][]; bytes: Uint8Array; fileName: string } {
+    const fileName = String(b.fileName ?? 'upload');
+    let bytes: Uint8Array;
+    if (typeof b.contentBase64 === 'string') bytes = fromBase64(b.contentBase64);
+    else if (typeof b.csv === 'string') bytes = new TextEncoder().encode(b.csv);
+    else throw new HttpError(422, 'NO_FILE', 'Send the file as contentBase64 or csv.');
+    try {
+      const table = /\.xlsx$/i.test(fileName) ? readXlsx(bytes) : parseCsv(new TextDecoder('utf-8').decode(bytes));
+      return { table, bytes, fileName };
+    } catch (e) { throw new HttpError(422, 'UNREADABLE_FILE', e instanceof Error ? e.message : 'The file could not be read.'); }
+  }
+  const optionsOf = (p: Principal, b: any): BulkOptions => ({
+    mode: b.mode === 'apply-valid' ? 'apply-valid' : 'stop-on-error', allowCreate: b.allowCreate !== false, canEditSensitive: p.role === 'L5',
+  });
+
+  function previewUpload(p: Principal, typeId: string, b: any) {
+    need(p, 'import.submit', p.tenantId);
+    const t = typeOr404(p, typeId); const { table } = readTable(b);
+    const plan = planBulk(t, existingFor(p.tenantId, t), table, optionsOf(p, b));
+    return { plan, rejectedCsv: plan.counts.rejected ? rejectedCsv(plan, table) : '' };
+  }
+
+  type LogLine = UploadRecord['log'][number];
+  const line = (step: string, message: string, level: LogLine['level'] = 'info'): LogLine => ({ at: nowDate().toISOString(), level, step, message });
+  const countsText = (pl: BulkPlan) => `${pl.counts.create} to create, ${pl.counts.update} to update, ${pl.counts.unchanged} unchanged, ${pl.counts.rejected} rejected`;
+
+  /**
+   * Every submission is a run with evidence: the file exactly as received, its hash, the preview, and a log of each step.
+   * That includes submissions that were refused, so a bad file leaves a record too (DAT-035).
+   */
+  function submitUpload(p: Principal, typeId: string, b: any): unknown {
+    need(p, 'import.submit', p.tenantId);
+    const t = typeOr404(p, typeId); const { table, bytes, fileName } = readTable(b);
+    const options = optionsOf(p, b);
+    const plan = planBulk(t, existingFor(p.tenantId, t), table, options);
+    const log: LogLine[] = [
+      line('received', `${fileName}, ${bytes.length} bytes, ${Math.max(0, table.length - 1)} data rows, by ${p.id}.`),
+      line('options', `${options.mode === 'apply-valid' ? 'Apply the valid rows' : 'Stop if any row is rejected'}; creating new assets ${options.allowCreate ? 'allowed' : 'turned off'}.`),
+    ];
+    const refuse = (code: string, message: string): never => {
+      log.push(line('refused', message, 'error'));
+      const rec: UploadRecord = {
+        id: `up-${randomUUID()}`, tenantId: p.tenantId, typeId, typeName: t.name, fileName, fileHash: createHash('sha256').update(bytes).digest('hex'),
+        submittedBy: p.id, submittedAt: nowDate().toISOString(), status: 'refused', options, table, plan, planHash: planHashOf(plan),
+        fileBase64: toBase64(bytes), log, reason: message,
+      };
+      store.putUpload(rec);
+      audit(auditEvent(p.tenantId, p.id, 'upload.refuse', rec.id, `${fileName}: ${message}`, nowDate()));
+      throw new HttpError(422, code, message);
+    };
+    if (plan.headerErrors.length) return refuse('FILE_REFUSED', plan.headerErrors.join(' '));
+    log.push(line('validated', countsText(plan), plan.counts.rejected ? 'warning' : 'info'));
+    if (!plan.canApply) return refuse('ROWS_REJECTED', `${plan.counts.rejected} row(s) were rejected. Fix them, or choose to apply only the valid rows.`);
+    if (plan.counts.create + plan.counts.update === 0) return refuse('NOTHING_TO_CHANGE', 'Every row already matches. Nothing to submit.');
+    log.push(line('submitted', 'Waiting for an L5 or tenant administrator other than the submitter to review the preview.'));
+    const up: UploadRecord = {
+      id: `up-${randomUUID()}`, tenantId: p.tenantId, typeId, typeName: t.name, fileName, fileHash: createHash('sha256').update(bytes).digest('hex'),
+      submittedBy: p.id, submittedAt: nowDate().toISOString(), status: 'pending', options, table, plan, planHash: planHashOf(plan),
+      fileBase64: toBase64(bytes), log,
+    };
+    store.putUpload(up);
+    audit(auditEvent(p.tenantId, p.id, 'upload.submit', up.id, `${fileName} for ${t.name}: ${plan.counts.create} to create, ${plan.counts.update} to update`, nowDate()));
+    return uploadView(up);
+  }
+
+  /** The whole evidence for one run: file, hash, preview, reject file, log, and the audit events about it (DAT-035). */
+  function evidenceFor(p: Principal, up: UploadRecord) {
+    if (!mayReadUploads(p)) throw new HttpError(403, 'ROLE_TOO_LOW', 'Upload evidence is for submitters, approvers and auditors.');
+    return {
+      ...uploadView(up), fileBase64: up.fileBase64, rejectedCsv: up.plan.counts.rejected ? rejectedCsv(up.plan, up.table) : '',
+      audit: store.listAudit(p.tenantId).filter((e) => e.target === up.id),
+    };
+  }
+
+  function decideUpload(p: Principal, up: UploadRecord, op: 'approve' | 'reject' | 'undo', b: any): unknown {
+    const t = store.getType(p.tenantId, up.typeId)!;
+    const reason = String(b.reason ?? '').trim();
+    const save = (next: UploadRecord, ...more: LogLine[]) => { const r = { ...next, log: [...next.log, ...more] }; store.putUpload(r); return r; };
+    if (op === 'undo') {
+      need(p, 'import.approve', p.tenantId);
+      if (up.status !== 'approved') throw new HttpError(409, 'NOT_APPLIED', 'Only an applied upload can be undone.');
+      const skipped: string[] = [];
+      for (const a of up.applied ?? []) {
+        const now = store.getManaged(p.tenantId, t.id, a.key) ?? {};
+        if (JSON.stringify(sorted(now)) !== JSON.stringify(sorted(a.after))) { skipped.push(a.key); continue; }
+        if (a.before === null) store.deleteManaged(p.tenantId, t.id, a.key); else store.putManaged(p.tenantId, t.id, a.key, a.before);
+      }
+      const restored = (up.applied?.length ?? 0) - skipped.length;
+      const next = save({ ...up, status: 'undone', skipped, decidedBy: p.id, decidedAt: nowDate().toISOString(), ...(reason ? { reason } : {}) },
+        line('undone', `${p.id} undid the upload: ${restored} restored, ${skipped.length} skipped because they changed again${skipped.length ? ` (${skipped.join(', ')})` : ''}.`, skipped.length ? 'warning' : 'info'));
+      audit(auditEvent(p.tenantId, p.id, 'upload.undo', up.id, `${up.fileName}: restored ${restored}, skipped ${skipped.length}`, nowDate()));
+      return uploadView(next);
+    }
+    need(p, 'import.approve', p.tenantId, { initiatorId: up.submittedBy });
+    if (up.status !== 'pending') throw new HttpError(409, 'NOT_PENDING', 'This upload was already decided.');
+    if (op === 'reject') {
+      if (!reason) throw new HttpError(422, 'REASON_REQUIRED', 'Say why the upload is rejected.');
+      const next = save({ ...up, status: 'rejected', decidedBy: p.id, decidedAt: nowDate().toISOString(), reason }, line('rejected', `${p.id} rejected the upload: ${reason}`, 'warning'));
+      audit(auditEvent(p.tenantId, p.id, 'upload.reject', up.id, `${up.fileName}: ${reason}`, nowDate()));
+      return uploadView(next);
+    }
+    // Approval is bound to the preview that was reviewed. If the assets changed since, the preview is rebuilt and approval asked again (DAT-022, DAT-034).
+    const fresh = planBulk(t, existingFor(p.tenantId, t), up.table, up.options);
+    if (planHashOf(fresh) !== up.planHash) {
+      save({ ...up, plan: fresh, planHash: planHashOf(fresh) }, line('preview-rebuilt', `The assets changed after submission, so the preview was rebuilt (${countsText(fresh)}). ${p.id} must review it again.`, 'warning'));
+      throw new HttpError(409, 'PREVIEW_CHANGED', 'The assets changed since this upload was submitted. The preview was rebuilt; review it and approve again.');
+    }
+    const idOf = new Map(t.fields.map((f) => [f.name, f.id]));
+    const applied: NonNullable<UploadRecord['applied']> = [];
+    for (const r of up.plan.rows) {
+      if (r.action !== 'create' && r.action !== 'update') continue;
+      const before = store.getManaged(p.tenantId, t.id, r.key);
+      const after = { ...(before ?? {}) };
+      for (const c of r.changes) { if (c.after === '') delete after[idOf.get(c.field)!]; else after[idOf.get(c.field)!] = c.after; }
+      store.putManaged(p.tenantId, t.id, r.key, after);
+      applied.push({ key: r.key, before: r.action === 'create' ? null : (before ?? {}), after });
+    }
+    const next = save({ ...up, status: 'approved', applied, decidedBy: p.id, decidedAt: nowDate().toISOString(), ...(reason ? { reason } : {}) },
+      line('approved', `${p.id} approved the previewed upload${reason ? `: ${reason}` : ''}.`),
+      line('applied', `${applied.length} asset(s) written; before and after values kept for undo.`));
+    audit(auditEvent(p.tenantId, p.id, 'upload.approve', up.id, `${up.fileName}`, nowDate()));
+    audit(auditEvent(p.tenantId, p.id, 'upload.apply', up.id, `${up.fileName}: ${applied.length} asset(s) changed`, nowDate()));
+    return uploadView(next);
+  }
+  const sorted = (o: Record<string, string>) => Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1));
 
   /** Reviewers of the MCP repository see every entry, not only approved ones. */
   const rolesSeeing = (p: Principal): boolean => authorize(p, 'mcp.review', { tenantId: p.tenantId }).allowed;
@@ -251,7 +442,7 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
   }
   /** The person must already belong to this tenant. */
   function memberOr422(p: Principal, userId: unknown): string {
-    const m = typeof userId === 'string' ? directory.get(userId) : undefined;
+    const m = typeof userId === 'string' ? directory.get(userId) ?? (deps.identify?.(userId) ? { id: userId, tenantId: deps.identify(userId)!.tenantId } : undefined) : undefined;
     if (!m || m.tenantId !== p.tenantId) throw new HttpError(422, 'NOT_A_MEMBER', 'That person is not a member of this tenant.');
     return m.id;
   }
@@ -370,8 +561,9 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
   }
 
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
-    const chunks: string[] = [];
-    await new Promise<void>((resolve) => { req.on('data', (c: unknown) => chunks.push(String(c))); req.on('end', () => resolve()); });
+    const chunks: string[] = []; let size = 0;
+    await new Promise<void>((resolve) => { req.on('data', (c: unknown) => { const t = String(c); size += t.length; if (size <= MAX_BODY) chunks.push(t); }); req.on('end', () => resolve()); });
+    if (size > MAX_BODY) { res.writeHead(413, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { code: 'TOO_LARGE', message: 'The request is larger than 15 MB. Split the file.' } })); return; }
     let status = 500; let json: unknown = { error: { code: 'INTERNAL', message: 'Something went wrong.' } };
     try {
       const raw = chunks.join('');

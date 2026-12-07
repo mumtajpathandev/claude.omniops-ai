@@ -1,7 +1,7 @@
 import type { Mailer, Message } from './index.ts';
 
 /** Per-tenant email settings (NTF-009, NTF-011). Secrets are never stored here, only a reference to the vault (SEC-005). */
-export const PROVIDERS = ['outbox', 'smtp', 'ses', 'webhook'] as const;
+export const PROVIDERS = ['outbox', 'resend', 'smtp', 'ses', 'webhook'] as const;
 export type Provider = (typeof PROVIDERS)[number];
 
 export interface MailConfig {
@@ -18,7 +18,7 @@ export interface MailConfig {
 }
 
 /** Providers this build can actually send with. The others are accepted and validated but report that they cannot send yet. */
-export const SENDABLE: ReadonlySet<Provider> = new Set(['outbox', 'webhook']);
+export const SENDABLE: ReadonlySet<Provider> = new Set(['outbox', 'webhook', 'resend']);
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SECRET_KEYS = /pass|secret(?!Ref)|token|api.?key|credential/i;
@@ -46,6 +46,7 @@ export function validateMailConfig(input: Record<string, unknown>): ConfigResult
     if (!Number.isInteger(port) || port < 1 || port > 65535) return { ok: false, error: 'SMTP needs a port between 1 and 65535.' };
     c.host = str('host')!; c.port = port; c.secure = input['secure'] !== false;
   }
+  if (provider === 'resend' && !c.secretRef) return { ok: false, error: 'Resend needs secretRef, a vault reference to the API key, for example vault:mail/resend.' };
   if (provider === 'ses') {
     if (!str('region')) return { ok: false, error: 'SES needs a region, for example eu-west-1.' };
     c.region = str('region')!;
@@ -58,8 +59,22 @@ export function validateMailConfig(input: Record<string, unknown>): ConfigResult
 }
 
 /** The mailer for a tenant's settings. Falls back to the given default when none are set. */
-export function mailerFor(cfg: MailConfig | null, fallback: Mailer): Mailer {
+export function mailerFor(cfg: MailConfig | null, fallback: Mailer, secret: (ref: string) => string | undefined = () => undefined): Mailer {
   if (!cfg || cfg.provider === 'outbox') return fallback;
+  if (cfg.provider === 'resend') {
+    // Resend sends over HTTPS and has a free plan, so it needs no mail server (NTF-011). The key comes from the vault, never from the setting.
+    return {
+      async send(m: Message): Promise<void> {
+        const key = secret(cfg.secretRef!);
+        if (!key) throw new Error(`The credential ${cfg.secretRef} is not available in the vault, so nothing was sent.`);
+        const res = await fetch('https://api.resend.com/emails', {
+          method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+          body: JSON.stringify({ from: cfg.fromName ? `${cfg.fromName} <${cfg.fromAddress}>` : cfg.fromAddress, to: [m.to], subject: m.subject, text: m.body }),
+        });
+        if (res.status >= 300) throw new Error(`Resend answered ${res.status}.`);
+      },
+    };
+  }
   if (cfg.provider === 'webhook') {
     return {
       async send(m: Message): Promise<void> {

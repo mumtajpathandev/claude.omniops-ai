@@ -57,7 +57,7 @@ function rolesPanel(){
   const g=can('roles.grant',{role:'auditor'});
   return `<section class="panel" style="margin-top:22px"><div class="ph"><div><h3>People and roles</h3><p class="q">Each person has one level and any number of roles. A role opens only its own functions and never raises the level. A tenant administrator includes the MCP and data import roles.</p></div></div>`
    +tbl({label:'People and roles',cols:[{h:'Person'},{h:'Level'},{h:'Roles'},{h:'Also included'},{h:''}],rows:USERS.map(u=>({cells:[`<b>${esc(u.name)}</b><div class="muted sm">${esc(u.title)}</div>`,u.role,chips(u),implied(u).length?`<span class="muted sm">${implied(u).map(r=>esc(ROLE_INFO[r][0])).join(', ')}</span>`:'<span class="muted sm">—</span>',btn('Change roles',{act:'role-edit',id:u.id,sm:1,dis:!g.ok,why:g.ok?'':g.reason})]}))})
-   +`<p class="sm muted" style="margin:12px 0 0">${hasR(me_,'tenant-super-admin')?'You are the super administrator. There is always exactly one; you can hand the role to another person.':'There is always exactly one tenant super administrator. Only they give or remove administrator roles.'}</p>`
+   +`<p class="sm muted" style="margin:12px 0 0">Everyone in the organisation's directory is a viewer by default: level L1, no roles, read access. Roles are given on top of that.</p><p class="sm muted" style="margin:8px 0 0">${hasR(me_,'tenant-super-admin')?'You are the super administrator. There is always exactly one; you can hand the role to another person.':'There is always exactly one tenant super administrator. Only they give or remove administrator roles.'}</p>`
    +(hasR(me_,'tenant-super-admin')?`<div class="pacts" style="margin-top:10px">${btn('Hand over super administrator',{act:'role-transfer',sm:1})}</div>`:'')
    +`</section>`;
 }
@@ -75,12 +75,15 @@ pages.admin=()=>{
   return h+(tab==='roles'?rolesPanel():tab==='notify'?mailPanel():'');
 };
 
-/* ---------- bulk upload ---------- */
+/* ---------- bulk upload: wizard, approval flow, evidence ---------- */
 D.imports=[];
 const IMPORT_COLS=['Name','Owner','Criticality','Environment'];
 const IMPORT_SAMPLE='Name,Owner,Criticality,Environment\npayments-api,Payments platform team,Critical,Production\nsearch-svc,Search team,High,Production\nbilling-cron,Finance engineering,Medium,Staging\nnotification-worker,Platform team,Urgent,Production\n';
+const IMP_STATE={PENDING:['warn','Waiting for approval'],APPROVED:['good','Applied'],REJECTED:['neutral','Rejected'],UNDONE:['neutral','Undone'],REFUSED:['crit','Refused at submission']};
+const IMP={step:1,text:null,fileName:'assets-upload.csv',mode:'stop',allow:true};
 function csvRows(t){const out=[];let r=[],c='',q=false;t=t.replace(/^﻿/,'');for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'&&t[i+1]==='"'){c+='"';i++}else if(ch==='"')q=false;else c+=ch}else if(ch==='"')q=true;else if(ch===','){r.push(c);c=''}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;r.push(c);c='';out.push(r);r=[]}else c+=ch}if(c!==''||r.length){r.push(c);out.push(r)}return out.filter(x=>x.some(y=>y.trim()))}
-function planImport(text){
+function planImport(text,o){
+  o=o||{mode:'stop',allow:true};
   const tb=csvRows(text);if(!tb.length)return {err:'The file is empty. Download the template and fill it in.'};
   const hd=tb[0].map(h=>h.trim()),bad=[];
   hd.forEach(h=>{if(!IMPORT_COLS.some(c=>c.toLowerCase()===h.toLowerCase()))bad.push(`Column “${h}” ${['Type','Cost','Health','BU'].includes(h)?'comes from the source and cannot be changed by an upload':'is not a field you can upload'}.`)});
@@ -88,53 +91,108 @@ function planImport(text){
   if(bad.length)return {err:bad.join(' ')};
   const idx=n=>hd.findIndex(h=>h.toLowerCase()===n.toLowerCase()),seen=new Set(),rows=[];
   tb.slice(1).forEach((cells,i)=>{
-    const g=n=>{const k=idx(n);return k<0?'':(cells[k]||'').trim()},key=g('Name'),res={row:i+2,key,action:'unchanged',changes:[],errors:[]};
+    const g=n=>{const k=idx(n);return k<0?'':(cells[k]||'').trim()},key=g('Name'),res={row:i+2,key,action:'unchanged',changes:[],errors:[],cells};
     if(!key)res.errors.push('Name: The identity value is empty.');else if(seen.has(key))res.errors.push(`Name: “${key}” appears more than once in this file.`);seen.add(key);
     const cur=ASSETS.find(a=>a.name===key);
+    if(key&&!cur&&!o.allow)res.errors.push(`Name: “${key}” does not exist and creating new assets is turned off.`);
     [['Owner',a=>a&&a.owner,null],['Criticality',a=>a&&a.crit,['Critical','High','Medium','Low']],['Environment',a=>a&&a.env,['Production','Staging','Development']]].forEach(([f,get,ch])=>{
       let v=g(f);if(v==='')return;
+      if(v==='[clear]'){if(f==='Owner')res.errors.push('Owner: A required field cannot be cleared.');return}
       if(ch){const hit=ch.find(c=>c.toLowerCase()===v.toLowerCase());if(!hit){res.errors.push(`${f}: “${v}” is not one of: ${ch.join(', ')}.`);return}v=hit}
       const before=get(cur)||'';if(v!==before)res.changes.push({f,before,after:v});
     });
-    res.action=res.errors.length?'rejected':!cur?'create':res.changes.length?'update':'unchanged';rows.push(res);
+    res.action=res.errors.length?'rejected':!cur?'create':res.changes.length?'update':'unchanged';if(res.action==='rejected')res.changes=[];rows.push(res);
   });
   const n={create:0,update:0,unchanged:0,rejected:0};rows.forEach(r=>n[r.action]++);
-  return {rows,n};
+  return {rows,n,head:tb[0],canApply:o.mode==='valid'||n.rejected===0};
 }
-function importDialog(text){
-  const t=text==null?IMPORT_SAMPLE:text;const pl=planImport(t);
-  dialog('Bulk upload from Excel or CSV',()=>`<p class="sm muted" style="margin:0 0 12px">Upload changes the fields people own (owner, criticality, environment). Fields that come from the source cannot be changed here. Nothing changes until an L5 or a tenant administrator approves the upload. In this prototype, paste CSV text; the product also reads .xlsx files.</p>
-   <div class="pacts" style="margin-bottom:10px">${btn('Download template',{act:'import-template',sm:1,icon:'download'})}</div>
-   <label class="f" for="imp-t">Rows (first row is the header)<textarea id="imp-t" rows="6" spellcheck="false">${esc(t)}</textarea></label>
-   <div id="imp-prev" aria-live="polite">${importPreview(pl)}</div>`,
-   [{label:'Cancel'},{label:'Check file',onClick:root=>{const v=$('#imp-t',root).value;closeOverlay();setTimeout(()=>importDialog(v),0);return false}},
-    {label:'Submit for approval',kind:'primary',onClick:root=>{const v=$('#imp-t',root).value,p=planImport(v);const g=can('import.submit');
-      if(!g.ok){toast(g.reason);return false}
-      if(p.err||p.n.create+p.n.update===0){toast(p.err||'There is nothing to change in this file.');return false}
-      if(p.n.rejected){toast('Some rows are rejected. Fix them first, or remove them from the file.');return false}
-      D.imports.unshift({id:'up-'+(D.imports.length+1),file:'assets-upload.csv',by:S.uid,rows:p.rows,n:p.n,state:'PENDING',at:stamp()});
-      audit(uname(S.uid),'Submitted bulk upload','assets-upload.csv',`${p.n.create} to create, ${p.n.update} to update`);render();toast('Submitted. An L5 or a tenant administrator must approve it; nothing has changed yet.')}}]);
-}
+const rejectFile=(p)=>csv([[...p.head,'Reason'],...p.rows.filter(r=>r.action==='rejected').map(r=>[...r.cells,r.errors.join(' ')])]);
 function importPreview(p){
   if(p.err)return callout('crit',esc(p.err));
   const rej=p.rows.filter(r=>r.action==='rejected');
   return `<div class="ledger" style="margin:8px 0">${[['Create',p.n.create],['Update',p.n.update],['No change',p.n.unchanged],['Rejected',p.n.rejected]].map(([l,v])=>`<div class="stat"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('')}</div>`
    +p.rows.filter(r=>r.action==='update'||r.action==='create').map(r=>`<div class="li"><div><b>${esc(r.key)}</b> ${pill(r.action==='create'?'info':'good',r.action==='create'?'New, manually registered':'Update')}<div class="muted sm">${r.changes.map(c=>`${esc(c.f)}: ${esc(c.before||'empty')} → ${esc(c.after)}`).join('; ')}</div></div></div>`).join('')
-   +(rej.length?`<h3 style="margin:12px 0 6px">Rejected rows</h3>`+rej.map(r=>`<div class="li"><div><b>Row ${r.row}${r.key?': '+esc(r.key):''}</b><div class="muted sm">${r.errors.map(esc).join(' ')}</div></div></div>`).join(''):'');
+   +(rej.length?`<h3 style="margin:12px 0 6px">Rejected rows</h3>`+rej.map(r=>`<div class="li"><div><b>Row ${r.row}${r.key?': '+esc(r.key):''}</b><div class="muted sm">${r.errors.map(esc).join(' ')}</div></div></div>`).join('')+`<div class="pacts" style="margin-top:8px">${btn('Download the rejected rows',{act:'import-reject-file',sm:1,icon:'download'})}</div>`:'');
+}
+const flow=(cur,labels)=>`<ol class="flow" aria-label="Progress">${labels.map((l,i)=>`<li ${i===cur?'aria-current="step"':''} class="${i<cur?'done':i===cur?'now':''}"><span>${i<cur?'✓':i+1}</span>${esc(l)}</li>`).join('')}</ol>`;
+function importWizard(){
+  const o={mode:IMP.mode,allow:IMP.allow};
+  if(IMP.step===1){
+    dialog('Bulk upload: choose the file',()=>flow(0,['Choose file','Check preview','Submit for approval'])+`<p class="sm muted" style="margin:0 0 12px">You can change owner, criticality and environment for many assets at once. Fields that come from the source cannot be changed here. <b>Nothing changes until an L5 or a tenant administrator, who is not you, approves it.</b></p>
+     <div class="pacts" style="margin-bottom:10px">${btn('Download template',{act:'import-template',sm:1,icon:'download'})}</div>
+     <label class="f" for="imp-f">Choose a CSV file<small>The product also reads Excel (.xlsx) files. This prototype reads CSV and pasted text.</small><input type="file" id="imp-f" accept=".csv,.txt,text/csv"></label>
+     <label class="f" for="imp-t">Or paste rows (first row is the header)<textarea id="imp-t" rows="6" spellcheck="false">${esc(IMP.text==null?IMPORT_SAMPLE:IMP.text)}</textarea></label>`,
+     [{label:'Cancel'},{label:'Check file',kind:'primary',onClick:root=>{const v=$('#imp-t',root).value;if(!v.trim()){toast('Choose a file or paste some rows first.');return false}IMP.text=v;IMP.step=2;closeOverlay();setTimeout(importWizard,0);return false}}]);
+    setTimeout(()=>{const f=$('#imp-f');if(f)f.onchange=()=>{const file=f.files[0];if(!file)return;IMP.fileName=file.name;const r=new FileReader();r.onload=()=>{$('#imp-t').value=String(r.result)};r.readAsText(file)}},0);
+    return;
+  }
+  const pl=planImport(IMP.text,o);
+  dialog('Bulk upload: check the preview',()=>flow(1,['Choose file','Check preview','Submit for approval'])
+    +`<fieldset class="f" style="border:0;padding:0;margin:0 0 8px"><legend class="sm"><b>If some rows are rejected</b></legend>
+      <label class="chk"><input type="radio" name="imp-m" value="stop" ${IMP.mode==='stop'?'checked':''}><span>Stop: submit nothing until every row is valid (recommended)</span></label>
+      <label class="chk"><input type="radio" name="imp-m" value="valid" ${IMP.mode==='valid'?'checked':''}><span>Apply only the valid rows and report the rest</span></label>
+      <label class="chk"><input type="checkbox" id="imp-c" ${IMP.allow?'checked':''}><span>Allow new assets to be created from rows that do not match an existing asset</span></label></fieldset>
+     <div id="imp-prev" aria-live="polite">${importPreview(pl)}</div>`,
+    [{label:'Back',onClick:()=>{closeOverlay();IMP.step=1;setTimeout(importWizard,0);return false}},
+     {label:'Update preview',onClick:root=>{IMP.mode=($('input[name=imp-m]:checked',root)||{value:'stop'}).value;IMP.allow=$('#imp-c',root).checked;closeOverlay();setTimeout(importWizard,0);return false}},
+     {label:'Submit for approval',kind:'primary',onClick:root=>{
+       IMP.mode=($('input[name=imp-m]:checked',root)||{value:'stop'}).value;IMP.allow=$('#imp-c',root).checked;
+       const g=can('import.submit');if(!g.ok){toast(g.reason);return false}
+       submitImport();return true}}]);
+}
+const sha=async t=>{try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){let h=5381;for(const c of t)h=(h*33^c.charCodeAt(0))>>>0;return 'check-'+h.toString(16)}};
+async function submitImport(){
+  const o={mode:IMP.mode,allow:IMP.allow},text=IMP.text,pl=planImport(text,o),hash=await sha(text);
+  const log=[{at:stamp(),level:'info',step:'received',msg:`${IMP.fileName}, ${text.length} characters, ${pl.rows?pl.rows.length:0} data rows, by ${uname(S.uid)}.`},
+    {at:stamp(),level:'info',step:'options',msg:`${o.mode==='valid'?'Apply the valid rows':'Stop if any row is rejected'}; creating new assets ${o.allow?'allowed':'turned off'}.`}];
+  const rec={id:'up-'+(D.imports.length+1),file:IMP.fileName,by:S.uid,text,hash,log,mode:o.mode,allow:o.allow,at:stamp(),rows:pl.rows||[],n:pl.n||{create:0,update:0,unchanged:0,rejected:0},head:pl.head,state:'PENDING'};
+  const refuse=m=>{log.push({at:stamp(),level:'error',step:'refused',msg:m});rec.state='REFUSED';rec.reason=m;D.imports.unshift(rec);audit(uname(S.uid),'Refused bulk upload',rec.file,m);toast(m);S.page='imports';render()};
+  if(pl.err)return refuse(pl.err);
+  log.push({at:stamp(),level:pl.n.rejected?'warning':'info',step:'validated',msg:`${pl.n.create} to create, ${pl.n.update} to update, ${pl.n.unchanged} unchanged, ${pl.n.rejected} rejected.`});
+  if(!pl.canApply)return refuse(`${pl.n.rejected} row(s) were rejected. Fix them, or choose to apply only the valid rows.`);
+  if(pl.n.create+pl.n.update===0)return refuse('Every row already matches. Nothing to submit.');
+  log.push({at:stamp(),level:'info',step:'submitted',msg:'Waiting for an L5 or tenant administrator other than the submitter to review the preview.'});
+  D.imports.unshift(rec);IMP.step=1;IMP.text=null;
+  audit(uname(S.uid),'Submitted bulk upload',rec.file,`${pl.n.create} to create, ${pl.n.update} to update`);
+  S.page='imports';render();toast('Submitted. Nothing has changed yet: an L5 or a tenant administrator must approve it. Approvers are emailed.');
 }
 function applyImport(i){
+  i.undo=[];
   i.rows.forEach(r=>{
-    if(r.action==='create'){ASSETS.push({id:r.key,name:r.key,type:'Manually registered',bu:'Unassigned',env:(r.changes.find(c=>c.f==='Environment')||{}).after||'Production',crit:(r.changes.find(c=>c.f==='Criticality')||{}).after||'Medium',health:'unknown',cost:0,fresh:'Not seen in source yet',cov:0,cloud:'—',owner:(r.changes.find(c=>c.f==='Owner')||{}).after||'Unassigned'})}
-    if(r.action==='update'){const a=ASSETS.find(x=>x.name===r.key);r.changes.forEach(c=>{if(c.f==='Owner')a.owner=c.after;if(c.f==='Criticality')a.crit=c.after;if(c.f==='Environment')a.env=c.after})}
+    if(r.action==='create'){const a={id:r.key,name:r.key,type:'Manually registered',bu:'Unassigned',env:(r.changes.find(c=>c.f==='Environment')||{}).after||'Production',crit:(r.changes.find(c=>c.f==='Criticality')||{}).after||'Medium',health:'unknown',cost:0,fresh:'Not seen in source yet',cov:0,cloud:'—',owner:(r.changes.find(c=>c.f==='Owner')||{}).after||'Unassigned'};ASSETS.push(a);i.undo.push({key:r.key,created:true,after:{owner:a.owner,crit:a.crit,env:a.env}})}
+    if(r.action==='update'){const a=ASSETS.find(x=>x.name===r.key),before={owner:a.owner,crit:a.crit,env:a.env};r.changes.forEach(c=>{if(c.f==='Owner')a.owner=c.after;if(c.f==='Criticality')a.crit=c.after;if(c.f==='Environment')a.env=c.after});i.undo.push({key:r.key,before,after:{owner:a.owner,crit:a.crit,env:a.env}})}
   });
 }
-function uploadsPanel(){
-  if(!D.imports.length)return `<section class="panel" style="margin-top:22px"><div class="ph"><div><h3>Bulk uploads</h3><p class="q">Change owners, criticality and environment for many assets at once. An L5 or a tenant administrator approves each upload before anything changes.</p></div>${btn('Upload from Excel or CSV',{act:'import-open',sm:1,icon:'file'})}</div></section>`;
-  return `<section class="panel" style="margin-top:22px"><div class="ph"><div><h3>Bulk uploads</h3><p class="q">Nothing changes until an upload is approved by someone other than the person who submitted it.</p></div>${btn('Upload from Excel or CSV',{act:'import-open',sm:1,icon:'file'})}</div>`
-   +tbl({label:'Bulk uploads',cols:[{h:'File'},{h:'Submitted by'},{h:'Changes'},{h:'State'},{h:''}],rows:D.imports.map(i=>{const a=can('import.approve',{i});return {cells:[esc(i.file),esc(uname(i.by)),`${i.n.create} new, ${i.n.update} updated`,i.state==='PENDING'?pill('warn','Waiting for approval'):i.state==='APPROVED'?pill('good','Applied'):pill('neutral','Rejected'),i.state==='PENDING'?btn('Approve',{act:'import-do',id:i.id,attrs:'data-op="approve"',sm:1,kind:'primary',dis:!a.ok,why:a.ok?'':a.reason})+' '+btn('Reject',{act:'import-do',id:i.id,attrs:'data-op="reject"',sm:1,dis:!a.ok}):'']}})})+`</section>`;
+function undoImport(i){
+  const skipped=[];
+  i.undo.forEach(u=>{const k=ASSETS.findIndex(x=>x.name===u.key),a=ASSETS[k];if(!a||a.owner!==u.after.owner||a.crit!==u.after.crit||a.env!==u.after.env){skipped.push(u.key);return}
+    if(u.created)ASSETS.splice(k,1);else{a.owner=u.before.owner;a.crit=u.before.crit;a.env=u.before.env}});
+  return skipped;
 }
-const _inv=pages.inventory;
-pages.inventory=()=>_inv()+uploadsPanel();
+const impLog=(i,level,step,msg)=>i.log.push({at:stamp(),level,step,msg});
+function importFlowStep(i){return i.state==='PENDING'?2:i.state==='REFUSED'?0:3}
+function importBody(id){
+  const i=D.imports.find(x=>x.id===id),a=can('import.approve',{i}),pend=i.state==='PENDING';
+  const lv={info:'ok',warning:'warn',error:'bad'};
+  return flow(importFlowStep(i),['Submitted','Review preview','Decision','Applied or undone']).replace(/aria-current="step"/,'aria-current="step"')
+   +(pend?callout('warn',`<b>Waiting for approval.</b> Nothing has changed yet. ${a.ok?'You can approve or reject it.':esc(a.reason)}`):i.state==='APPROVED'?callout('good','<b>Applied.</b> L3 and above were emailed. You can undo it while the assets are unchanged.'):i.state==='REFUSED'?callout('crit',`<b>Refused.</b> ${esc(i.reason)} Nothing was submitted, and this record is kept as evidence.`):callout('plain',`<b>${IMP_STATE[i.state][1]}.</b>${i.reason?' '+esc(i.reason):''}${i.skipped&&i.skipped.length?' Skipped because they changed again: '+esc(i.skipped.join(', '))+'.':''}`))
+   +`<div class="pacts" style="margin:12px 0">${pend?btn('Approve and apply',{act:'import-do',id:i.id,attrs:'data-op="approve"',kind:'primary',dis:!a.ok,why:a.ok?'':a.reason})+btn('Reject',{act:'import-do',id:i.id,attrs:'data-op="reject"',dis:!a.ok,why:a.ok?'':a.reason}):''}${i.state==='APPROVED'?btn('Undo this upload',{act:'import-do',id:i.id,attrs:'data-op="undo"',dis:!a.ok&&!can('import.approve').ok,why:can('import.approve').ok?'':'Undo needs an L5 or a tenant administrator.'}):''}</div>`
+   +kv([['File',esc(i.file)],['Submitted by',esc(uname(i.by))+' · '+esc(i.at)],['Decided by',i.decided?esc(i.decided):'Not yet'],['If rows are rejected',i.mode==='valid'?'Apply the valid rows':'Stop'],['New assets',i.allow?'Allowed':'Turned off']])
+   +`<h3 style="margin:18px 0 6px">Preview that was reviewed</h3>`+importPreview({rows:i.rows,n:i.n})
+   +`<h3 style="margin:18px 0 6px">Evidence</h3><p class="sm muted" style="margin:0 0 8px">Every input and every step of this run is kept: the file exactly as received, its check value, the preview, the log and the audit events.</p>`
+   +kv([['Check value (SHA-256)',`<code style="word-break:break-all">${esc(i.hash)}</code>`],['Original file',btn('Download '+i.file,{act:'import-file',id:i.id,sm:1,icon:'download'})],['Rejected rows',i.n.rejected?btn('Download rejected rows',{act:'import-reject-file',id:i.id,sm:1,icon:'download'}):'None']])
+   +`<h3 style="margin:14px 0 6px">Run log</h3><div class="timeline">${i.log.map(l=>`<div class="tl ${lv[l.level]||''}"><div class="t">${esc(l.at)}</div><div class="d"></div><div><b>${esc(l.step)}</b><div class="muted sm">${esc(l.msg)}</div></div></div>`).join('')}</div>`
+   +`<div class="pacts" style="margin-top:10px">${btn('Download evidence bundle',{act:'import-evidence',id:i.id,sm:1,icon:'download'})}</div>`;
+}
+pages.imports=()=>{
+  const waiting=D.imports.filter(i=>i.state==='PENDING'),me_=me(),sub=can('import.submit');
+  const mine=waiting.filter(i=>can('import.approve',{i}).ok);
+  return head({crumb:'Governance / Bulk uploads',answer:waiting.length?`${waiting.length} bulk upload${waiting.length>1?'s':''} ${waiting.length>1?'are':'is'} waiting for approval${mine.length?`, ${mine.length} for you to decide`:''}.`:'No bulk uploads are waiting.',sub:'Change owner, criticality and environment for many assets at once. Every upload is checked, previewed, approved by someone other than the submitter, and kept as evidence.',
+    actions:btn('New bulk upload',{act:'import-open',kind:'primary',icon:'file',dis:!sub.ok,why:sub.ok?'':sub.reason})})
+   +`<section class="panel"><h3>How it works</h3>${flow(-1,['Download the template and fill it in','Upload and check the preview','Submit for approval','An L5 or tenant administrator approves','Applied, with undo'])}<p class="sm muted" style="margin:6px 0 0">Only L4, L5 and data import administrators can submit. Only fields people own can be changed. Everyone at L3 and above is emailed when an upload is applied.</p></section>`
+   +`<section class="panel" style="margin-top:22px"><div class="ph"><div><h3>Uploads</h3><p class="q">Select an upload to see the preview, the decision and the evidence.</p></div></div>`
+   +(D.imports.length?tbl({label:'Bulk uploads',cols:[{h:'File'},{h:'Submitted by'},{h:'When'},{h:'Changes'},{h:'State'},{h:''}],rows:D.imports.map(i=>({cells:[esc(i.file),esc(uname(i.by)),esc(i.at),`${i.n.create} new, ${i.n.update} updated${i.n.rejected?', '+i.n.rejected+' rejected':''}`,pill(...IMP_STATE[i.state]),btn(i.state==='PENDING'?'Review':'Open',{act:'import-open-one',id:i.id,sm:1,kind:i.state==='PENDING'&&can('import.approve',{i}).ok?'primary':''})]}))}):`<p class="muted sm" style="margin:8px 0 0">No uploads yet. ${sub.ok?'Choose “New bulk upload” to start.':esc(sub.reason)}</p>`)+`</section>`;
+};
 
 /* ---------- actions ---------- */
 const A3={
@@ -175,8 +233,18 @@ const A3={
    formDialog({title:'Email delivery',intro:`<p class="sm muted" style="margin:0 0 14px">Keep the credential in the vault and enter only its reference.</p>`,fields:[{id:'p',label:'Provider',type:'select',val:M.provider,options:[['outbox','Test outbox'],['smtp','SMTP server'],['ses','Cloud email service'],['webhook','Webhook relay']]},{id:'f',label:'Sender address',type:'text',val:M.from,required:'Enter a sender address.'},{id:'r',label:'Credential reference',type:'text',val:M.ref,ph:'vault:mail/acme'}],confirm:'Save',
      onSubmit:v=>{if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.f)){toast('The sender must be an email address.');return false}if(v.r&&!/^vault:\S+$/.test(v.r)){toast('Enter a vault reference like vault:mail/acme, never a password.');return false}
        D.mail={provider:v.p,from:v.f,ref:v.r};audit(uname(S.uid),'Changed email delivery','Notifications',v.p+' from '+v.f);render();toast('Saved. All tenant administrators are emailed about this change.')}})},
- 'import-open':()=>{const p=can('import.submit');if(!p.ok){toast(p.reason);return}importDialog()},
+ 'import-open':()=>{const p=can('import.submit');if(!p.ok){toast(p.reason);return}IMP.step=1;importWizard()},
  'import-template':()=>{download('asset-upload-template.csv',IMPORT_COLS.join(',')+'\n');toast('Template downloaded.')},
+ 'import-open-one':t=>drawer('Bulk upload: '+D.imports.find(x=>x.id===t.dataset.id).file,()=>importBody(t.dataset.id)),
+ 'import-file':t=>{const i=D.imports.find(x=>x.id===t.dataset.id);download(i.file,i.text,'text/csv')},
+ 'import-reject-file':t=>{const i=t.dataset.id?D.imports.find(x=>x.id===t.dataset.id):null,p=i?{head:i.head,rows:i.rows}:planImport(IMP.text,{mode:IMP.mode,allow:IMP.allow});download('rejected-rows.csv',rejectFile(p))},
+ 'import-evidence':t=>{const i=D.imports.find(x=>x.id===t.dataset.id);download(i.id+'-evidence.csv',csv([['Field','Value'],['Upload',i.id],['File',i.file],['SHA-256',i.hash],['Submitted by',uname(i.by)],['State',i.state],['Decided by',i.decided||''],['Reason',i.reason||''],...i.log.map(l=>['Log '+l.at+' '+l.level+' '+l.step,l.msg]),...i.rows.map(r=>['Row '+r.row+' '+r.key,r.action+(r.changes.length?': '+r.changes.map(c=>c.f+' '+c.before+' -> '+c.after).join('; '):'')+(r.errors.length?' '+r.errors.join(' '):'')]),['Original file','--- begin ---'],...csvRows(i.text).map((r,k)=>['Line '+(k+1),r.join(',')])]));toast('Evidence bundle downloaded.')},
  'import-do':t=>{const i=D.imports.find(x=>x.id===t.dataset.id),op=t.dataset.op,p=can('import.approve',{i});if(!p.ok){toast(p.reason);return}
-   if(op==='approve'){applyImport(i);i.state='APPROVED'}else i.state='REJECTED';audit(uname(S.uid),'Upload '+op,i.file,'');render();toast(op==='approve'?'Applied. The upload changed '+(i.n.create+i.n.update)+' assets and L3 and above are emailed.':'Rejected. Nothing changed.')}
+   if(op==='approve'){
+     const fresh=planImport(i.text,{mode:i.mode,allow:i.allow});
+     if(JSON.stringify(fresh.rows.map(r=>[r.key,r.action,r.changes]))!==JSON.stringify(i.rows.map(r=>[r.key,r.action,r.changes]))){i.rows=fresh.rows;i.n=fresh.n;impLog(i,'warning','preview-rebuilt','The assets changed after submission, so the preview was rebuilt. Review it and approve again.');closeOverlay();render();toast('The assets changed since this was submitted. The preview was rebuilt; review it and approve again.');return}
+     applyImport(i);i.state='APPROVED';i.decided=uname(S.uid)+' · '+stamp();impLog(i,'info','approved',uname(S.uid)+' approved the previewed upload.');impLog(i,'info','applied',i.undo.length+' asset(s) changed; before and after values kept for undo.');
+     audit(uname(S.uid),'Upload approved',i.file,'');closeOverlay();render();toast('Applied. '+i.undo.length+' assets changed. The submitter and everyone at L3 and above are emailed.');return}
+   if(op==='undo'){const sk=undoImport(i);i.state='UNDONE';i.skipped=sk;i.decided=uname(S.uid)+' · '+stamp();impLog(i,sk.length?'warning':'info','undone',uname(S.uid)+' undid the upload: '+(i.undo.length-sk.length)+' restored, '+sk.length+' skipped because they changed again.');audit(uname(S.uid),'Upload undone',i.file,'');closeOverlay();render();toast('Undone.'+(sk.length?' '+sk.length+' asset(s) changed again and were left alone.':''));return}
+   formDialog({title:'Reject this upload',intro:'<p class="sm muted" style="margin:0 0 14px">Nothing changes. The submitter sees your reason.</p>',fields:[{id:'r',label:'Reason',type:'textarea',required:'Say why.'}],confirm:'Reject',kind:'danger',onSubmit:v=>{i.state='REJECTED';i.reason=v.r;i.decided=uname(S.uid)+' · '+stamp();impLog(i,'warning','rejected',uname(S.uid)+' rejected the upload: '+v.r);audit(uname(S.uid),'Upload rejected',i.file,v.r);closeOverlay();render();toast('Rejected. Nothing changed.')}})}
 };

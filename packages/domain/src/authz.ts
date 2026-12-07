@@ -22,6 +22,7 @@ export type Action =
   | 'tenant.admins'
   | 'roles.grant'
   | 'import.submit'
+  | 'import.approve'
   | 'mcp.submit'
   | 'mcp.review'
   | 'audit.read';
@@ -107,6 +108,10 @@ export function authorize(p: Principal, action: Action, ctx: AuthzContext): Deci
         : (hasRole(p, 'tenant-admin') ? allow() : deny('NEEDS_TENANT_ADMIN', 'Giving a role needs the tenant administrator role.'));
     case 'import.submit':
       return r >= 4 || hasRole(p, 'data-import-admin') ? allow() : deny('ROLE_TOO_LOW', `Submitting a bulk upload needs L4 or above, or the data import administrator role. You are ${p.role}.`);
+    case 'import.approve':
+      // Only an L5 or a tenant administrator approves an upload, and never the person who submitted it (DAT-034).
+      if (r < 5 && !hasRole(p, 'tenant-admin')) return deny('ROLE_TOO_LOW', `Approving a bulk upload needs L5 or a tenant administrator. You are ${p.role}.`);
+      return ctx.initiatorId && ctx.initiatorId === p.id ? deny('SELF_APPROVAL', 'You submitted this upload, so someone else must approve it.') : allow();
     case 'mcp.submit':
       return r >= 4 || hasRole(p, 'mcp-dashboard-admin') ? allow() : deny('ROLE_TOO_LOW', `Registering an MCP needs L4 or above, or the MCP dashboard administrator role. You are ${p.role}.`);
     case 'mcp.review': {

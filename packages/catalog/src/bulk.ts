@@ -73,8 +73,11 @@ function check(f: FieldDef, raw: string): { ok: true; value: string } | { ok: fa
   switch (f.type) {
     case 'Number': case 'Money':
       return Number.isFinite(Number(v)) ? { ok: true, value: String(Number(v)) } : { ok: false, message: `“${v}” is not a number.` };
-    case 'Time':
+    case 'Time': {
+      // Excel stores a date as a day count from 1899-12-30; accept it as the date it shows.
+      if (/^\d{5}(\.\d+)?$/.test(v)) return { ok: true, value: new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(v)) * 86_400_000).toISOString().slice(0, 10) };
       return Number.isNaN(Date.parse(v)) ? { ok: false, message: `“${v}” is not a date. Use a form like 2026-12-31.` } : { ok: true, value: v };
+    }
     case 'Yes or no':
       if (YES.has(v.toLowerCase())) return { ok: true, value: 'yes' };
       return NO.has(v.toLowerCase()) ? { ok: true, value: 'no' } : { ok: false, message: `“${v}” must be yes or no.` };
