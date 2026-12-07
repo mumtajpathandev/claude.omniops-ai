@@ -17,7 +17,8 @@
     "paths": {
       "@omniops/domain": ["./packages/domain/src/index.ts"],
       "@omniops/catalog": ["./packages/catalog/src/index.ts"],
-      "@omniops/collector": ["./packages/collector/src/index.ts"]
+      "@omniops/collector": ["./packages/collector/src/index.ts"],
+      "@omniops/notify": ["./packages/notify/src/index.ts"]
     }
   },
   "include": ["packages/*/src/**/*.ts", "packages/*/test/**/*.ts", "apps/api/src/**/*.ts", "apps/api/test/**/*.ts", "tools/*.d.ts"]

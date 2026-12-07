@@ -6,6 +6,7 @@
   "dependencies": {
     "@omniops/catalog": "workspace:*",
     "@omniops/collector": "workspace:*",
-    "@omniops/domain": "workspace:*"
+    "@omniops/domain": "workspace:*",
+    "@omniops/notify": "workspace:*"
   }
 }

@@ -371,6 +371,12 @@ Command: Master Dashboard; Executive Insights. Operations: Health & Log Intellig
 | NTF-001 | Delivery in-app, email and supported chat or webhook; severity and topic preferences; quiet hours; deduplication; escalation; daily and weekly digest subscriptions; links to scoped records. | v4 §7 |
 | NTF-002 | Delivery respects recipient authorization at send time and at open time. | v4 §7 |
 | NTF-003 | Proposed default: in-app plus optional email, with opt-in and quiet hours (DEC-08). | v4 §15 |
+| NTF-004 | **Email is the default channel.** Every person with an email address receives notifications by email unless they choose otherwise for informational topics. Approval notifications (NTF-006) are always emailed and cannot be switched off. The in-app list always shows every notification too. | NEW |
+| NTF-005 | **Asset changes.** Any change to an asset (stale approved, protected, unlocked or revoked; a bulk upload applied or undone; an edit to a managed field) sends an email to every member at level L3 or above in that tenant who is allowed to see the asset. Members of other tenants never receive it. | NEW |
+| NTF-006 | **Approvals.** When an approval is needed (stale classification, bulk upload) an email goes to the initiator and to every eligible approver (L5, never the initiator). When it is decided, an email goes to the initiator and the person who decided. A person who qualifies for more than one reason gets one email, using the most urgent topic. | NEW |
+| NTF-007 | **Message content.** Each email says what happened, who did it, when, on which asset, the reason or detail, and gives a link to the record. The subject starts with the topic: "Approval needed", "Decision recorded" or "Asset changed". | NEW |
+| NTF-008 | **Delivery is recorded, never blocking.** Each notification has a status (queued, sent, failed) and an error when it failed. A failed email never fails the action that caused it; failures are retried and shown to administrators. A repeated event never sends twice. | NEW |
+| NTF-009 | **Pluggable delivery.** Email is sent through a replaceable provider (SMTP or a cloud email service chosen by the customer). Until one is configured, messages are kept in an outbox so they can be read, and nothing leaves the platform. | NEW |
 
 ---
 
@@ -502,6 +508,7 @@ Command: Master Dashboard; Executive Insights. Operations: Health & Log Intellig
 | ACC-026 | Three consecutive failures raise an alert and mark dependent views stale; full and incremental runs never overlap on one scope; a BYOC collector that is silent or out of version is shown with next steps; after a restore, approvals are consistent with the evidence they bound. | JOB-029, JOB-030, ARC-012, NFR-009 |
 | ACC-027 | Each type shows configured and effective freshness with the reason; under rising load Balanced mode backs off in steps, coalesces events, defers full reconciliation, and returns to speed without oscillating; time-critical types are shed last; skipped reads are caught up with no gap; an event storm produces batches, lost events are repaired by the safety poll; a type missing its target raises an alert. | DAT-024 to DAT-028 |
 | ACC-028 | A bulk upload shows a preview with create, update, unchanged and rejected counts before anything is written; a column for a discovered field is refused with a reason; blank cells change nothing and `[clear]` empties a managed field; a rejected row names its row, column and reason and can be downloaded; stop-on-error and apply-valid modes both work; the same file uploaded twice changes nothing; a batch is audited and can be undone; nothing changes until an L5 other than the uploader approves the previewed upload; a changed target forces a new preview and approval; sensitive fields can be submitted by L5 only; a later discovery merges with a manually registered asset without overwriting managed values. | DAT-029 to DAT-037 |
+| ACC-029 | A change to an asset emails every L3+ member of that tenant and nobody else; a new approval request emails the initiator and every other L5; a decision emails the initiator and the decider; one email per person per event; a failing email provider does not fail the action and the failure is recorded; a replayed event sends nothing new; the message names the action, actor, time, asset and detail. | NTF-004 to NTF-009 |
 
 ## 18. Release approach
 
@@ -531,7 +538,7 @@ On 7 Dec 2026 the product owner asked that decisions be taken wherever needed an
 | DEC-05 | Single-L5 tenants | GOV-004 stands: an L5-initiated request is blocked unless a second eligible L5 exists. A tenant appoints an alternate L5 (for example a security lead) at onboarding | Decided. Conflict confirmed by product owner 7 Dec | Phase 3 |
 | DEC-06 | Decommissioning | External human process; billing evidence imported; OmniOps never executes it | Decided | Phase 5 |
 | DEC-07 | Connector priority | Release 1: AWS, Azure, GCP, Kubernetes, GitHub and GitLab, Prometheus and Datadog, Kafka, Jira and PagerDuty, CI/CD. Release 2: log sources (Splunk and similar), cost lines beyond cloud billing, user-defined sources | Decided | Phase 2 |
-| DEC-08 | Digest audience and channels | In-app plus optional email; opt-in; quiet hours | Decided | Phase 4 |
+| DEC-08 | Notification channels | **Email by default** for everyone with an address, plus in-app; approval emails cannot be switched off; quiet hours and digests for informational topics only (NTF-004) | Decided. Changed 7 Dec on the product owner's instruction; replaces the earlier opt-in default | Phase 1 |
 | DEC-09 | Model provider and processing | Provider-agnostic model gateway; processing in the tenant's region; customer data is never used to train models; customer-hosted model for self-hosted and BYOC; with no model reachable, all non-AI features keep working | Decided | Phase 4 |
 | DEC-10 | Reference scale, SLOs, retention, RPO and RTO | Assumptions to validate with design partners: large tenant 100,000 to 1,000,000 assets; dashboard p95 under 2 s; search p95 under 1 s; event to finding under 5 min; inventory freshness 15 min for priority families; RPO 15 min; RTO 4 h; evidence 400 days; audit 7 years; logs 30 days default | Decided (assumed) | Phase 1 |
 | DEC-11 | Tenancy isolation model | Multi-tenant shared plane with data-layer isolation (ARC-007, ARC-009 to 011); dedicated tier optional; BYOC strictest | Decided by product owner | Phase 1 |
@@ -565,6 +572,7 @@ On 7 Dec 2026 the product owner asked that decisions be taken wherever needed an
 | 5.0-draft | 3 Dec 2026 | Draft | Consolidated master; stable IDs; conflicts resolved; usability requirements; decision register |
 | 5.0-draft.2 | 7 Dec 2026 | Draft | Incremental discovery, rerun, logs and retry (JOB-011 to 025); data tables (USE-010 to 012); user-defined data types (DAT-004 to 010, UX-019, ACC-020, DEC-15) |
 | 5.0-draft.3 | 7 Dec 2026 | Draft | Bulk upload from Excel and CSV for managed fields (DAT-029 to 037, ACC-028, DEC-18, authorization row) |
+| 5.0-draft.4 | 7 Dec 2026 | Draft | Email by default; notifications for asset changes (L3+) and approvals (initiator and approver) (NTF-004 to 009, ACC-029); DEC-08 changed |
 
 ## Appendix A — Proposed default schedule profile (JOB-002)
 

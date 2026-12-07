@@ -19,5 +19,5 @@ export function devDirectory(): Directory {
     { id: 'omar', tenantId: 'acme', role: 'L1', auditor: true },
     { id: 'zoe', tenantId: 'globex', role: 'L5', agentAdmin: true },
   ];
-  return new Map(list.map((p) => [p.id, p]));
+  return new Map(list.map((p) => [p.id, { ...p, email: `${p.id}@${p.tenantId}.example` }]));
 }

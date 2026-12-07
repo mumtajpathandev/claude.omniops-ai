@@ -6,6 +6,8 @@ export interface Principal {
   id: string;
   tenantId: string;
   role: Role;
+  /** Where notifications are sent (NTF-004). */
+  email?: string;
   /** Customer repository rule: may approve pull requests (DEC-03). */
   repoReviewer?: boolean;
   /** Customer CI/CD environment rule: may approve deployments (DEC-03). */

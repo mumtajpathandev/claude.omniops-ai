@@ -12,6 +12,7 @@ import {
   FailureTracker, LeaseStore, RecordSink, WatermarkStore, runCollection,
   type Clock, type Connector, type RunMode,
 } from '@omniops/collector';
+import { deliver, notificationsFor, OutboxMailer, type Mailer } from '@omniops/notify';
 import type { Directory } from './auth.ts';
 import { Store } from './store.ts';
 
@@ -22,6 +23,8 @@ export interface Deps {
   sleep?: (ms: number) => Promise<void>;
   /** Resolves a connector for a tenant's source. Production wires real connectors here. */
   connectorFor: (tenantId: string, source: string, scope: string) => Connector;
+  /** Email delivery. Defaults to an in-memory outbox until a provider is chosen (NTF-009). */
+  mailer?: Mailer;
 }
 
 class HttpError extends Error {
@@ -31,7 +34,7 @@ class HttpError extends Error {
 
 const MIN = 60_000;
 
-export function createApp(deps: Deps): { server: Server; sink: RecordSink; watermarks: WatermarkStore; failures: FailureTracker } {
+export function createApp(deps: Deps): { server: Server; sink: RecordSink; watermarks: WatermarkStore; failures: FailureTracker; mailer: Mailer; idle: () => Promise<void> } {
   const { store, directory } = deps;
   const clock: Clock = deps.clock ?? { now: () => Date.now() };
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => { setTimeout(r, ms); }));
@@ -41,7 +44,18 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
   const failures = new FailureTracker(3);
   const nowDate = () => new Date(clock.now());
 
-  const audit = (e: AuditEvent) => store.addAudit(e);
+  const mailer = deps.mailer ?? new OutboxMailer();
+  const inflight = new Set<Promise<unknown>>();
+  /** Every audited event may notify people (NTF-005, NTF-006). Sending never blocks or fails the request. */
+  const audit = (e: AuditEvent) => {
+    store.addAudit(e);
+    const members = [...directory.values()].filter((m) => m.tenantId === e.tenantId);
+    for (const n of notificationsFor(e, { members, initiatorOf: (x) => store.getStale(x.tenantId, x.target)?.initiatorId })) {
+      if (!store.addNotification(n)) continue;
+      const job = deliver(n, mailer).then((done) => store.updateNotification(done)).finally(() => inflight.delete(job));
+      inflight.add(job);
+    }
+  };
 
   function need(p: Principal, action: Action, tenantId: string, extra: { initiatorId?: string } = {}): void {
     const d = authorize(p, action, { tenantId, ...extra });
@@ -108,6 +122,8 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
       if (seg.length === 2 && method === 'GET') { need(p, 'view', p.tenantId); return { status: 200, json: store.listStale(p.tenantId) }; }
       if (method === 'POST' && seg[3]) return { status: 200, json: staleOp(p, decodeURIComponent(seg[2]!), seg[3], body) };
     }
+
+    if (seg[1] === 'notifications' && seg.length === 2 && method === 'GET') return { status: 200, json: store.listNotifications(p.tenantId, p.id) };
 
     if (seg[1] === 'audit' && method === 'GET') { need(p, 'audit.read', p.tenantId); return { status: 200, json: store.listAudit(p.tenantId) }; }
     throw new HttpError(404, 'NOT_FOUND', 'Not found.');
@@ -242,6 +258,6 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
     res.writeHead(status, { 'content-type': 'application/json' });
     res.end(JSON.stringify(json));
   });
-  return { server, sink, watermarks, failures };
+  return { server, sink, watermarks, failures, mailer, idle: async () => { await Promise.all([...inflight]); } };
 }
 export { slug };

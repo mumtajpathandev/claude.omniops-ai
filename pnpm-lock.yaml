@@ -19,9 +19,18 @@ importers:
       '@omniops/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@omniops/notify':
+        specifier: workspace:*
+        version: link:../../packages/notify
 
   packages/catalog: {}
 
   packages/collector: {}
 
   packages/domain: {}
+
+  packages/notify:
+    dependencies:
+      '@omniops/domain':
+        specifier: workspace:*
+        version: link:../domain

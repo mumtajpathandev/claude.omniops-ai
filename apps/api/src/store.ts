@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import type { AuditEvent, StaleRecord } from '@omniops/domain';
 import type { TypeDefinition } from '@omniops/catalog';
 import type { RunRecord } from '@omniops/collector';
+import type { Notification } from '@omniops/notify';
 
 /**
  * Tenant-scoped persistence. Every method takes the tenant id and every query filters on it,
@@ -16,6 +17,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS types (tenant_id TEXT NOT NULL, id TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
       CREATE TABLE IF NOT EXISTS runs (tenant_id TEXT NOT NULL, run_id TEXT NOT NULL, type_id TEXT NOT NULL, started_at INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY (tenant_id, run_id));
       CREATE TABLE IF NOT EXISTS stale (tenant_id TEXT NOT NULL, asset_id TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (tenant_id, asset_id));
+      CREATE TABLE IF NOT EXISTS notifications (tenant_id TEXT NOT NULL, id TEXT NOT NULL, to_user TEXT NOT NULL, created_at TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
       CREATE TABLE IF NOT EXISTS audit (tenant_id TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
     `);
   }
@@ -50,6 +52,16 @@ export class Store {
   }
   listAudit(tenantId: string): AuditEvent[] {
     return this.db.prepare('SELECT json FROM audit WHERE tenant_id = ? ORDER BY at DESC, id').all(tenantId).map((r) => JSON.parse(r.json) as AuditEvent);
+  }
+  /** Returns false when this notification already exists, so a replayed event never sends twice. */
+  addNotification(n: Notification): boolean {
+    return Number(this.db.prepare('INSERT OR IGNORE INTO notifications (tenant_id, id, to_user, created_at, json) VALUES (?, ?, ?, ?, ?)').run(n.tenantId, n.id, n.to, n.createdAt, JSON.stringify(n)).changes) === 1;
+  }
+  updateNotification(n: Notification): void {
+    this.db.prepare('UPDATE notifications SET json = ? WHERE tenant_id = ? AND id = ?').run(JSON.stringify(n), n.tenantId, n.id);
+  }
+  listNotifications(tenantId: string, userId: string): Notification[] {
+    return this.db.prepare('SELECT json FROM notifications WHERE tenant_id = ? AND to_user = ? ORDER BY created_at DESC, id').all(tenantId, userId).map((r) => JSON.parse(r.json) as Notification);
   }
   /** Removes only rows whose id starts with `prefix`. Used to unload sample data without touching real data. */
   deleteByIdPrefix(prefix: string): number {
