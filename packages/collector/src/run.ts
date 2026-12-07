@@ -78,7 +78,7 @@ export async function runCollection(o: RunOptions): Promise<RunRecord> {
     const since =
       mode === 'full' ? null
       : o.mode === 'from' ? (o.fromMs ?? 0)
-      : Math.max(0, (prior.watermark ?? 0) - base.overlapMs);
+      : Math.max(0, prior.watermark! - base.overlapMs); // auto mode with no watermark is always a full read above
     base.readFrom = since;
 
     const maxRl = o.maxRateLimitWaits ?? 5;
@@ -131,7 +131,7 @@ async function readAll(o: RunOptions, run: RunRecord, since: number | null, mode
   const seen = new Map<string, SourceRecord>();
   let cursor: string | undefined;
   let rlWaits = 0;
-  do {
+  for (;;) {
     if (o.bucket) run.throttleWaitMs += await o.bucket.take();
     run.calls++;
     let page;
@@ -161,8 +161,9 @@ async function readAll(o: RunOptions, run: RunRecord, since: number | null, mode
     const counts = o.sink.upsert(o.tenantId, o.typeId, page.records);
     run.created += counts.created; run.changed += counts.changed; run.unchanged += counts.unchanged;
     run.changedIds.push(...counts.changedIds);
+    if (!page.nextCursor) break;
     cursor = page.nextCursor;
-  } while (cursor);
+  }
   // Overlap re-reads are expected: they show as unchanged, not as repeats; repeats counted inside one read only.
   if (mode === 'full' && o.connector.declaration.deletionSemantics === 'full-read-only') {
     run.missingIds = o.sink.markMissing(o.tenantId, o.typeId, new Set(seen.keys()));

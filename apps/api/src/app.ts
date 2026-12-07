@@ -75,9 +75,9 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
   }
 
   async function route(req: IncomingMessage, body: any): Promise<{ status: number; json: unknown }> {
-    const url = new URL(req.url ?? '/', 'http://x');
+    const url = new URL(req.url!, 'http://x');
     const path = url.pathname.replace(/\/+$/, '') || '/';
-    const method = req.method ?? 'GET';
+    const method = req.method!;
     if (method === 'GET' && path === '/v1/health') return { status: 200, json: { ok: true } };
 
     const pid = req.headers['x-principal'];
@@ -106,9 +106,7 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
     // ---- stale governance ----
     if (seg[1] === 'stale') {
       if (seg.length === 2 && method === 'GET') { need(p, 'view', p.tenantId); return { status: 200, json: store.listStale(p.tenantId) }; }
-      const assetId = decodeURIComponent(seg[2] ?? '');
-      const op = seg[3];
-      if (method === 'POST' && op) return { status: 200, json: staleOp(p, assetId, op, body) };
+      if (method === 'POST' && seg[3]) return { status: 200, json: staleOp(p, decodeURIComponent(seg[2]!), seg[3], body) };
     }
 
     if (seg[1] === 'audit' && method === 'GET') { need(p, 'audit.read', p.tenantId); return { status: 200, json: store.listAudit(p.tenantId) }; }
@@ -182,10 +180,8 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
   async function startRun(p: Principal, id: string, b: any) {
     const t = typeOr404(p, id);
     const manual = b.mode === 'full' || b.mode === 'from' || b.trigger === 'manual';
-    if (manual) {
-      need(p, 'agent.control', p.tenantId);
-      if (!String(b.reason ?? '').trim()) throw new HttpError(422, 'REASON_REQUIRED', 'A manual rerun needs a reason (JOB-017).');
-    } else need(p, 'agent.control', p.tenantId);
+    need(p, 'agent.control', p.tenantId);
+    if (manual && !String(b.reason ?? '').trim()) throw new HttpError(422, 'REASON_REQUIRED', 'A manual rerun needs a reason (JOB-017).');
     const scope = String(b.scope ?? 'default');
     const run = await runCollection({
       tenantId: p.tenantId, typeId: id, scope, connector: deps.connectorFor(p.tenantId, t.source, scope), sink, watermarks, clock, sleep, leases,
@@ -203,8 +199,8 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
     for (const assetId of run.changedIds) {
       const s = store.getStale(p.tenantId, assetId);
       if (!s) continue;
-      const hash = sink.list(p.tenantId, id).find((r) => r.id === assetId)?.hash;
-      const tr = hash ? onEvidenceChanged(s, hash, nowDate()) : null;
+      const hash = sink.list(p.tenantId, id).find((r) => r.id === assetId)!.hash; // changedIds came from this sink
+      const tr = onEvidenceChanged(s, hash, nowDate());
       if (tr) saveTransition(tr);
     }
     return run;

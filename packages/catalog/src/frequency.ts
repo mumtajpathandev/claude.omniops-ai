@@ -34,6 +34,8 @@ export const GUIDANCE: Record<string, FamilyGuidance> = {
 };
 export const guidanceFor = (family: string): FamilyGuidance => GUIDANCE[family] ?? GUIDANCE['custom']!;
 
+export const minutesLabel = (n: number): string => (n === 1 ? '1 minute' : `${n} minutes`);
+
 export interface FreqCheck { ok: boolean; message: string; callsPerHour: number }
 
 /** Refuse unsafe frequencies with a reason; warn near the budget (DAT-015). */
@@ -45,7 +47,7 @@ export function checkFrequency(family: string, frequency: string, expectedCount:
     return { ok: true, message: 'Event-driven: changes arrive as they happen. A scheduled reconciliation still runs.', callsPerHour: 0 };
   }
   if (minutes < g.fastestSafeMinutes) {
-    return { ok: false, callsPerHour: 0, message: `${frequency} is faster than this source can sustain. The fastest safe interval is every ${g.fastestSafeMinutes} minute${g.fastestSafeMinutes > 1 ? 's' : ''}. ${g.note}` };
+    return { ok: false, callsPerHour: 0, message: `${frequency} is faster than this source can sustain. The fastest safe interval is every ${minutesLabel(g.fastestSafeMinutes)}. ${g.note}` };
   }
   const calls = Math.ceil(expectedCount / PAGE_SIZE) * (60 / minutes);
   if (calls > budget) {

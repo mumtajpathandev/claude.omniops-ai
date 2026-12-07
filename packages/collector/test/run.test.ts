@@ -141,6 +141,8 @@ test('Appendix G, DAT-016: 429 with Retry-After slows the run, shows the wait, a
   assert.equal(r.throttleWaitMs, 12_000);
   assert.ok(s.w.now() - before >= 12_000);
   assert.equal(r.attempts.length, 1, 'a rate limit is not a failed attempt');
+  assert.equal(r.created, 1, 'the throttled page is retried and its data is read');
+  assert.equal(r.calls, 2);
 });
 
 test('Appendix G, JOB-015: a record removed between full reads is marked missing, not deleted', async () => {
