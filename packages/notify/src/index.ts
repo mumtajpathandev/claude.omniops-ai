@@ -3,7 +3,7 @@ import { ROLE_RANK, type AuditEvent, type Principal } from '@omniops/domain';
 
 /** Notifications (MASTER-PRD NTF-004 to NTF-009). Email is the default channel. */
 
-export type Topic = 'asset-change' | 'approval-needed' | 'approval-decided';
+export type Topic = 'asset-change' | 'admin-change' | 'approval-decided' | 'approval-needed';
 export type Status = 'queued' | 'sent' | 'failed';
 
 export interface Notification {
@@ -20,6 +20,9 @@ export const ASSET_CHANGE_ACTIONS = new Set(['stale.approve', 'stale.protect', '
 export const APPROVAL_REQUEST_ACTIONS = new Set(['stale.initiate', 'upload.submit']);
 /** Actions that decide an approval (NTF-006). */
 export const APPROVAL_DECISION_ACTIONS = new Set(['stale.approve', 'stale.reject', 'upload.approve', 'upload.reject']);
+
+/** Changes to tenant settings or administrators: every tenant administrator and the super administrator is told (NTF-010). */
+export const ADMIN_ACTIONS = new Set(['tenant.notification-config', 'tenant.admin-add', 'tenant.admin-remove', 'tenant.super-admin-transfer']);
 
 export interface Context {
   /** Everyone in the event's tenant. */
@@ -40,13 +43,14 @@ export function notificationsFor(e: AuditEvent, ctx: Context): Notification[] {
   const topicOf = new Map<string, Topic>();
   const add = (id: string | undefined, topic: Topic) => {
     if (!id || !byId.has(id)) return;
-    const rank: Topic[] = ['asset-change', 'approval-decided', 'approval-needed'];
+    const rank: Topic[] = ['asset-change', 'admin-change', 'approval-decided', 'approval-needed'];
     const cur = topicOf.get(id);
     if (!cur || rank.indexOf(topic) > rank.indexOf(cur)) topicOf.set(id, topic);
   };
   const initiator = ctx.initiatorOf(e);
 
   if (ASSET_CHANGE_ACTIONS.has(e.action)) for (const m of members) if (ROLE_RANK[m.role] >= 3) add(m.id, 'asset-change');
+  if (ADMIN_ACTIONS.has(e.action)) for (const m of members) if (m.tenantAdmin || m.superAdmin) add(m.id, 'admin-change');
   if (APPROVAL_REQUEST_ACTIONS.has(e.action)) {
     add(e.actor, 'approval-needed');
     for (const m of members) if (ROLE_RANK[m.role] === 5 && m.id !== e.actor) add(m.id, 'approval-needed');
@@ -54,7 +58,8 @@ export function notificationsFor(e: AuditEvent, ctx: Context): Notification[] {
   if (APPROVAL_DECISION_ACTIONS.has(e.action)) { add(initiator, 'approval-decided'); add(e.actor, 'approval-decided'); }
 
   const subject = (t: Topic) => t === 'approval-needed' ? `Approval needed: ${humanAction(e.action)} for ${e.target}`
-    : t === 'approval-decided' ? `Decision recorded: ${humanAction(e.action)} for ${e.target}` : `Asset changed: ${e.target} (${humanAction(e.action)})`;
+    : t === 'approval-decided' ? `Decision recorded: ${humanAction(e.action)} for ${e.target}`
+    : t === 'admin-change' ? `Tenant settings changed: ${humanAction(e.action)}` : `Asset changed: ${e.target} (${humanAction(e.action)})`;
   return [...topicOf].map(([id, topic]) => {
     const m = byId.get(id)!;
     return {
@@ -76,3 +81,4 @@ export class OutboxMailer implements Mailer {
   sent: Message[] = [];
   async send(m: Message): Promise<void> { this.sent.push(m); }
 }
+export * from './config.ts';

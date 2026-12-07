@@ -54,3 +54,11 @@ test('NTF-008: delivery success is recorded; a failing provider is recorded, not
   const odd = await deliver(n!, { send: async () => { throw 'boom'; } });
   assert.equal(odd.error, 'boom');
 });
+
+test('NTF-010: a change to tenant settings or administrators tells every tenant administrator and the super administrator, and nobody else', () => {
+  const admins = [{ ...P('ta', 'L4'), tenantAdmin: true }, { ...P('sa', 'L1'), superAdmin: true }, P('plain', 'L5'), { ...P('far', 'L4', 'globex'), tenantAdmin: true }];
+  const e = ev('tenant.notification-config', 'ta');
+  const got = notificationsFor(e, { members: admins, initiatorOf: () => undefined });
+  assert.deepEqual(got.map((n) => n.to).sort(), ['sa', 'ta']);
+  assert.ok(got.every((n) => n.topic === 'admin-change' && /^Tenant settings changed/.test(n.subject)));
+});

@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import type { AuditEvent, StaleRecord } from '@omniops/domain';
 import type { TypeDefinition } from '@omniops/catalog';
 import type { RunRecord } from '@omniops/collector';
-import type { Notification } from '@omniops/notify';
+import type { MailConfig, Notification } from '@omniops/notify';
 
 /**
  * Tenant-scoped persistence. Every method takes the tenant id and every query filters on it,
@@ -18,6 +18,8 @@ export class Store {
       CREATE TABLE IF NOT EXISTS runs (tenant_id TEXT NOT NULL, run_id TEXT NOT NULL, type_id TEXT NOT NULL, started_at INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY (tenant_id, run_id));
       CREATE TABLE IF NOT EXISTS stale (tenant_id TEXT NOT NULL, asset_id TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (tenant_id, asset_id));
       CREATE TABLE IF NOT EXISTS notifications (tenant_id TEXT NOT NULL, id TEXT NOT NULL, to_user TEXT NOT NULL, created_at TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+      CREATE TABLE IF NOT EXISTS tenant_config (tenant_id TEXT NOT NULL, key TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (tenant_id, key));
+      CREATE TABLE IF NOT EXISTS tenant_admins (tenant_id TEXT NOT NULL, user_id TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY (tenant_id, user_id));
       CREATE TABLE IF NOT EXISTS audit (tenant_id TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
     `);
   }
@@ -62,6 +64,35 @@ export class Store {
   }
   listNotifications(tenantId: string, userId: string): Notification[] {
     return this.db.prepare('SELECT json FROM notifications WHERE tenant_id = ? AND to_user = ? ORDER BY created_at DESC, id').all(tenantId, userId).map((r) => JSON.parse(r.json) as Notification);
+  }
+  getMailConfig(tenantId: string): MailConfig | null {
+    const r = this.db.prepare("SELECT json FROM tenant_config WHERE tenant_id = ? AND key = 'mail'").get(tenantId);
+    return r ? (JSON.parse(r.json) as MailConfig) : null;
+  }
+  putMailConfig(tenantId: string, c: MailConfig): void {
+    this.db.prepare("INSERT OR REPLACE INTO tenant_config (tenant_id, key, json) VALUES (?, 'mail', ?)").run(tenantId, JSON.stringify(c));
+  }
+  /** Administrators of a tenant: many 'admin', exactly one 'super' once the tenant is set up (ROL-009). */
+  listAdmins(tenantId: string): { userId: string; kind: 'admin' | 'super' }[] {
+    return this.db.prepare('SELECT user_id, kind FROM tenant_admins WHERE tenant_id = ? ORDER BY kind DESC, user_id').all(tenantId)
+      .map((r) => ({ userId: r.user_id as string, kind: r.kind as 'admin' | 'super' }));
+  }
+  adminKind(tenantId: string, userId: string): 'admin' | 'super' | null {
+    const r = this.db.prepare('SELECT kind FROM tenant_admins WHERE tenant_id = ? AND user_id = ?').get(tenantId, userId);
+    return r ? (r.kind as 'admin' | 'super') : null;
+  }
+  addAdmin(tenantId: string, userId: string): void {
+    this.db.prepare("INSERT OR IGNORE INTO tenant_admins (tenant_id, user_id, kind) VALUES (?, ?, 'admin')").run(tenantId, userId);
+  }
+  removeAdmin(tenantId: string, userId: string): void {
+    this.db.prepare("DELETE FROM tenant_admins WHERE tenant_id = ? AND user_id = ? AND kind = 'admin'").run(tenantId, userId);
+  }
+  /** Gives the super administrator role to one person and makes the previous holder an ordinary administrator. One transaction, so there is never zero or two. */
+  setSuperAdmin(tenantId: string, userId: string): void {
+    this.db.exec('BEGIN');
+    this.db.prepare("UPDATE tenant_admins SET kind = 'admin' WHERE tenant_id = ? AND kind = 'super'").run(tenantId);
+    this.db.prepare("INSERT OR REPLACE INTO tenant_admins (tenant_id, user_id, kind) VALUES (?, ?, 'super')").run(tenantId, userId);
+    this.db.exec('COMMIT');
   }
   /** Removes only rows whose id starts with `prefix`. Used to unload sample data without touching real data. */
   deleteByIdPrefix(prefix: string): number {

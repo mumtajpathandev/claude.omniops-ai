@@ -14,6 +14,10 @@ export interface Principal {
   deployApprover?: boolean;
   /** Agent operations administrator permission, independent of level (Appendix F). */
   agentAdmin?: boolean;
+  /** Tenant administrator: one of many per tenant; manages tenant settings (ROL-009). */
+  tenantAdmin?: boolean;
+  /** Tenant super administrator: exactly one per tenant; also manages the administrators (ROL-009). */
+  superAdmin?: boolean;
   /** Auditor role: read-only over audit and decisions (ROL-005). */
   auditor?: boolean;
 }

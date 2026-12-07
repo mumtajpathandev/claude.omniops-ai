@@ -112,6 +112,9 @@ Executive sponsor; platform engineering; SRE/operations; engineering manager; Fi
 | ROL-006 | Break-glass access MUST be time-limited, justified and audited. It MUST NOT bypass separation of duties, approval binding or any gate in PRN-005 and PRN-006. | v3 §13; bypass limit NEW |
 | ROL-007 | Access reviews are periodic and reportable. | v3 §13 |
 | ROL-008 | L1/L2 mutation attempts on stale governance MUST be denied server-side. | v3 §15 |
+| ROL-009 | **Tenant administration roles.** Every tenant has **one tenant super administrator** and **any number of tenant administrators**. These are administration roles, separate from levels L1 to L5 and from the agent-operations and auditor permissions: a person of any level can hold one. Tenant administrators change tenant settings (email delivery, integrations, schedules, retry policy, notification rules). The super administrator can do everything a tenant administrator can, and in addition adds and removes tenant administrators and transfers the super administrator role. | NEW |
+| ROL-010 | **Exactly one super administrator, always.** The role cannot be removed, only transferred to another member of the same tenant, and the previous holder becomes an ordinary tenant administrator in the same step, so a tenant never has none or two. A new tenant is provisioned with its super administrator. Neither role bypasses separation of duties: an administrator cannot approve their own stale request (GOV-003) or any gate in PRN-005 and PRN-006. | NEW |
+| ROL-011 | Adding, removing and transferring administrators, and every change to tenant settings, are audited and emailed to all tenant administrators and the super administrator (NTF-010). A person must already be a member of the tenant to be made an administrator. Access to settings is decided server-side. | NEW |
 
 ---
 
@@ -377,6 +380,8 @@ Command: Master Dashboard; Executive Insights. Operations: Health & Log Intellig
 | NTF-007 | **Message content.** Each email says what happened, who did it, when, on which asset, the reason or detail, and gives a link to the record. The subject starts with the topic: "Approval needed", "Decision recorded" or "Asset changed". | NEW |
 | NTF-008 | **Delivery is recorded, never blocking.** Each notification has a status (queued, sent, failed) and an error when it failed. A failed email never fails the action that caused it; failures are retried and shown to administrators. A repeated event never sends twice. | NEW |
 | NTF-009 | **Pluggable delivery.** Email is sent through a replaceable provider (SMTP or a cloud email service chosen by the customer). Until one is configured, messages are kept in an outbox so they can be read, and nothing leaves the platform. | NEW |
+| NTF-010 | **Administrators are told of administration changes.** Any change to email settings, to tenant administrators or to the super administrator sends an email to every tenant administrator and the super administrator, with the actor, what changed and when. | NEW |
+| NTF-011 | **Email delivery is configured per tenant.** A tenant administrator chooses the provider (SMTP, a cloud email service, a webhook relay, or the internal outbox for testing), the sender address and name, and the provider details (host and port, region, or address). Credentials are never entered or stored in the setting: only a reference to the vault (SEC-005) is. Invalid settings are refused with a reason. A provider the platform cannot yet send with is accepted but marked "cannot send", and its deliveries are recorded as failed (NTF-008) instead of being dropped. Until a tenant sets this up, the platform default applies. | NEW |
 
 ---
 
@@ -509,6 +514,7 @@ Command: Master Dashboard; Executive Insights. Operations: Health & Log Intellig
 | ACC-027 | Each type shows configured and effective freshness with the reason; under rising load Balanced mode backs off in steps, coalesces events, defers full reconciliation, and returns to speed without oscillating; time-critical types are shed last; skipped reads are caught up with no gap; an event storm produces batches, lost events are repaired by the safety poll; a type missing its target raises an alert. | DAT-024 to DAT-028 |
 | ACC-028 | A bulk upload shows a preview with create, update, unchanged and rejected counts before anything is written; a column for a discovered field is refused with a reason; blank cells change nothing and `[clear]` empties a managed field; a rejected row names its row, column and reason and can be downloaded; stop-on-error and apply-valid modes both work; the same file uploaded twice changes nothing; a batch is audited and can be undone; nothing changes until an L5 other than the uploader approves the previewed upload; a changed target forces a new preview and approval; sensitive fields can be submitted by L5 only; a later discovery merges with a manually registered asset without overwriting managed values. | DAT-029 to DAT-037 |
 | ACC-029 | A change to an asset emails every L3+ member of that tenant and nobody else; a new approval request emails the initiator and every other L5; a decision emails the initiator and the decider; one email per person per event; a failing email provider does not fail the action and the failure is recorded; a replayed event sends nothing new; the message names the action, actor, time, asset and detail. | NTF-004 to NTF-009 |
+| ACC-030 | Each tenant has exactly one super administrator and any number of tenant administrators; only a tenant administrator can read or change email settings; only the super administrator adds or removes administrators or transfers the role; the super administrator cannot be removed, only replaced in one step; only members of the tenant can be made administrators; an email setting containing a secret is refused; every change is audited and emailed to all administrators; one tenant's settings and administrators are invisible to another; level L5 alone gives no administration right. | ROL-009 to ROL-011, NTF-010, NTF-011 |
 
 ## 18. Release approach
 
@@ -549,6 +555,7 @@ On 7 Dec 2026 the product owner asked that decisions be taken wherever needed an
 | DEC-16 | Storage by kind of data | Relational (PostgreSQL) for assets, incidents, records, approvals and ledgers; columnar store (ClickHouse) for logs, metrics, costs and trends; graph store for relationships; object storage for evidence and raw payloads; the catalog is the metadata layer over all of them (ARC-008) | Decided | Phase 1 |
 | DEC-17 | Change events for BYOC collectors | Collectors pull from a customer-side event feed or relay; no inbound webhooks to the customer network (ARC-012). Real time versus near real time is balanced adaptively from load (DAT-024 to DAT-028) | Decided. Conflict confirmed by product owner 7 Dec; balance rule added | Phase 2 |
 | DEC-18 | Bulk upload scope | Excel/CSV upload edits **managed fields only**, matches by identity key, previews first, needs L5 approval before it changes anything, is audited and undoable; discovered fields stay owned by the source (DAT-030). Creates become manually registered assets | Decided (provisional). Conflict to confirm: should a spreadsheet ever be allowed to override a discovered value? Default is no | Phase 1 |
+| DEC-19 | Tenant administration roles | One super administrator and many tenant administrators per tenant, separate from L1 to L5 (ROL-009). Email provider is a per-tenant setting with vault references only (NTF-011). Tenant settings no longer belong to L5 by level | Decided (provisional). Conflict to confirm: Appendix F gave "change tenant settings" to L4 and L5; it now needs the tenant administrator role. Schedules stay with L4 and L5 | Phase 1 |
 
 ## 20. Document governance
 
@@ -573,6 +580,7 @@ On 7 Dec 2026 the product owner asked that decisions be taken wherever needed an
 | 5.0-draft.2 | 7 Dec 2026 | Draft | Incremental discovery, rerun, logs and retry (JOB-011 to 025); data tables (USE-010 to 012); user-defined data types (DAT-004 to 010, UX-019, ACC-020, DEC-15) |
 | 5.0-draft.3 | 7 Dec 2026 | Draft | Bulk upload from Excel and CSV for managed fields (DAT-029 to 037, ACC-028, DEC-18, authorization row) |
 | 5.0-draft.4 | 7 Dec 2026 | Draft | Email by default; notifications for asset changes (L3+) and approvals (initiator and approver) (NTF-004 to 009, ACC-029); DEC-08 changed |
+| 5.0-draft.5 | 7 Dec 2026 | Draft | Tenant super administrator and tenant administrators; per-tenant email settings (ROL-009 to 011, NTF-010, NTF-011, ACC-030, DEC-19) |
 
 ## Appendix A — Proposed default schedule profile (JOB-002)
 
@@ -663,7 +671,9 @@ Y allowed. N denied server-side with a reason. Rule means the customer's own rul
 | Submit a bulk upload of managed fields (DAT-029 to 037) | N | N | N | Y | Y | L5 only for sensitive fields |
 | Approve a bulk upload | N | N | N | N | Y | A different L5 from the submitter |
 | Define or change data types, asset types, discovery frequency | N | N | N | N | Y | Audited |
-| Change tenant settings, schedules, retry policy | N | N | N | Y (schedules) | Y | Audited |
+| Change schedules and retry policy | N | N | N | Y | Y | Audited |
+| Change tenant settings (email delivery, integrations, notification rules) | Admin | Admin | Admin | Admin | Admin | Tenant administrator or super administrator role, at any level (ROL-009) |
+| Add or remove tenant administrators; transfer the super administrator role | Super | Super | Super | Super | Super | Tenant super administrator only; audited and emailed (ROL-010, NTF-010) |
 | Auditor read and export of audit and decisions | Role | Role | Role | Role | Role | The Auditor role (ROL-005), read-only |
 
 ## Appendix G — Test-data catalogue (ACC-025)

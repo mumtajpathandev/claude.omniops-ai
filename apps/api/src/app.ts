@@ -12,7 +12,7 @@ import {
   FailureTracker, LeaseStore, RecordSink, WatermarkStore, runCollection,
   type Clock, type Connector, type RunMode,
 } from '@omniops/collector';
-import { deliver, notificationsFor, OutboxMailer, type Mailer } from '@omniops/notify';
+import { deliver, mailerFor, notificationsFor, OutboxMailer, SENDABLE, validateMailConfig, type Mailer } from '@omniops/notify';
 import type { Directory } from './auth.ts';
 import { Store } from './store.ts';
 
@@ -45,14 +45,29 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
   const nowDate = () => new Date(clock.now());
 
   const mailer = deps.mailer ?? new OutboxMailer();
+
+  // A tenant with no administrators yet is seeded from the directory's flags (development) or from provisioning (production).
+  for (const t of new Set([...directory.values()].map((d) => d.tenantId))) {
+    if (store.listAdmins(t).length) continue;
+    const mine = [...directory.values()].filter((d) => d.tenantId === t);
+    const sup = mine.find((d) => d.superAdmin);
+    if (sup) store.setSuperAdmin(t, sup.id);
+    for (const a of mine.filter((d) => d.tenantAdmin && d.id !== sup?.id)) store.addAdmin(t, a.id);
+  }
+  /** The directory says who someone is; the store says whether they administer the tenant. */
+  const resolve = (d: Principal): Principal => {
+    const { tenantAdmin: _a, superAdmin: _s, ...rest } = d;
+    const k = store.adminKind(d.tenantId, d.id);
+    return { ...rest, ...(k ? { tenantAdmin: true } : {}), ...(k === 'super' ? { superAdmin: true } : {}) };
+  };
   const inflight = new Set<Promise<unknown>>();
   /** Every audited event may notify people (NTF-005, NTF-006). Sending never blocks or fails the request. */
   const audit = (e: AuditEvent) => {
     store.addAudit(e);
-    const members = [...directory.values()].filter((m) => m.tenantId === e.tenantId);
+    const members = [...directory.values()].filter((m) => m.tenantId === e.tenantId).map(resolve);
     for (const n of notificationsFor(e, { members, initiatorOf: (x) => store.getStale(x.tenantId, x.target)?.initiatorId })) {
       if (!store.addNotification(n)) continue;
-      const job = deliver(n, mailer).then((done) => store.updateNotification(done)).finally(() => inflight.delete(job));
+      const job = deliver(n, mailerFor(store.getMailConfig(n.tenantId), mailer)).then((done) => store.updateNotification(done)).finally(() => inflight.delete(job));
       inflight.add(job);
     }
   };
@@ -95,8 +110,9 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
     if (method === 'GET' && path === '/v1/health') return { status: 200, json: { ok: true } };
 
     const pid = req.headers['x-principal'];
-    const p = typeof pid === 'string' ? directory.get(pid) : undefined;
-    if (!p) throw new HttpError(401, 'UNAUTHENTICATED', 'Unknown or missing principal.');
+    const found = typeof pid === 'string' ? directory.get(pid) : undefined;
+    if (!found) throw new HttpError(401, 'UNAUTHENTICATED', 'Unknown or missing principal.');
+    const p = resolve(found);
     const seg = path.split('/').filter(Boolean); // ['v1', ...]
     if (seg[0] !== 'v1') throw new HttpError(404, 'NOT_FOUND', 'Not found.');
 
@@ -123,10 +139,60 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
       if (method === 'POST' && seg[3]) return { status: 200, json: staleOp(p, decodeURIComponent(seg[2]!), seg[3], body) };
     }
 
+    // ---- tenant administration (ROL-009 to 011, NTF-011) ----
+    if (seg[1] === 'tenant') {
+      if (seg[2] === 'notifications' && seg.length === 3 && method === 'GET') {
+        need(p, 'tenant.config', p.tenantId);
+        const c = store.getMailConfig(p.tenantId);
+        return { status: 200, json: { config: c, canSend: c ? SENDABLE.has(c.provider) : true } };
+      }
+      if (seg[2] === 'notifications' && seg.length === 3 && method === 'PUT') {
+        need(p, 'tenant.config', p.tenantId);
+        const r = validateMailConfig(body);
+        if (!r.ok) throw new HttpError(422, 'INVALID_MAIL_CONFIG', r.error);
+        store.putMailConfig(p.tenantId, r.config);
+        audit(auditEvent(p.tenantId, p.id, 'tenant.notification-config', 'notifications', `${r.config.provider} from ${r.config.fromAddress}`, nowDate()));
+        return { status: 200, json: { config: r.config, canSend: SENDABLE.has(r.config.provider) } };
+      }
+      if (seg[2] === 'admins' && seg.length === 3 && method === 'GET') { need(p, 'tenant.config', p.tenantId); return { status: 200, json: store.listAdmins(p.tenantId) }; }
+      if (seg[2] === 'admins' && seg.length === 3 && method === 'POST') {
+        need(p, 'tenant.admins', p.tenantId);
+        const userId = memberOr422(p, body.userId);
+        store.addAdmin(p.tenantId, userId);
+        audit(auditEvent(p.tenantId, p.id, 'tenant.admin-add', userId, 'Made tenant administrator', nowDate()));
+        return { status: 201, json: store.listAdmins(p.tenantId) };
+      }
+      if (seg[2] === 'admins' && seg.length === 4 && method === 'DELETE') {
+        need(p, 'tenant.admins', p.tenantId);
+        const userId = decodeURIComponent(seg[3]!);
+        const k = store.adminKind(p.tenantId, userId);
+        if (k === 'super') throw new HttpError(409, 'SUPER_ADMIN_REQUIRED', 'A tenant always has one super administrator. Transfer the role first.');
+        if (!k) throw new HttpError(404, 'NOT_FOUND', 'That person is not a tenant administrator.');
+        store.removeAdmin(p.tenantId, userId);
+        audit(auditEvent(p.tenantId, p.id, 'tenant.admin-remove', userId, 'Removed as tenant administrator', nowDate()));
+        return { status: 200, json: store.listAdmins(p.tenantId) };
+      }
+      if (seg[2] === 'super-admin' && seg.length === 3 && method === 'PUT') {
+        need(p, 'tenant.admins', p.tenantId);
+        const userId = memberOr422(p, body.userId);
+        if (userId === p.id) throw new HttpError(409, 'ALREADY_SUPER_ADMIN', 'You are already the super administrator.');
+        store.setSuperAdmin(p.tenantId, userId);
+        audit(auditEvent(p.tenantId, p.id, 'tenant.super-admin-transfer', userId, `From ${p.id} to ${userId}`, nowDate()));
+        return { status: 200, json: store.listAdmins(p.tenantId) };
+      }
+    }
+
     if (seg[1] === 'notifications' && seg.length === 2 && method === 'GET') return { status: 200, json: store.listNotifications(p.tenantId, p.id) };
 
     if (seg[1] === 'audit' && method === 'GET') { need(p, 'audit.read', p.tenantId); return { status: 200, json: store.listAudit(p.tenantId) }; }
     throw new HttpError(404, 'NOT_FOUND', 'Not found.');
+  }
+
+  /** The person must already belong to this tenant. */
+  function memberOr422(p: Principal, userId: unknown): string {
+    const m = typeof userId === 'string' ? directory.get(userId) : undefined;
+    if (!m || m.tenantId !== p.tenantId) throw new HttpError(422, 'NOT_A_MEMBER', 'That person is not a member of this tenant.');
+    return m.id;
   }
 
   const withFields = (cur: TypeDefinition, body: any): TypeDefinition => {

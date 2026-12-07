@@ -20,7 +20,6 @@ test('Appendix F: level-based rows', () => {
     ['view.share', [false, false, true, true, true]],
     ['schedule.edit', [false, false, false, true, true]],
     ['data.define', [false, false, false, false, true]],
-    ['tenant.admin', [false, false, false, false, true]],
   ];
   const roles: Role[] = ['L1', 'L2', 'L3', 'L4', 'L5'];
   for (const [action, expected] of rows) {
@@ -59,10 +58,20 @@ test('self-approval of stale requests is denied (GOV-003)', () => {
 });
 
 test('a principal can never act on another tenant (ARC-007, ARC-011)', () => {
-  const actions: Action[] = ['view', 'stale.approve', 'data.define', 'tenant.admin', 'audit.read', 'pr.request'];
+  const actions: Action[] = ['view', 'stale.approve', 'data.define', 'tenant.config', 'tenant.admins', 'audit.read', 'pr.request'];
   for (const a of actions) {
-    const r = authorize(mk('L5', { auditor: true, agentAdmin: true, repoReviewer: true }), a, { tenantId: 't2' });
+    const r = authorize(mk('L5', { auditor: true, agentAdmin: true, repoReviewer: true, tenantAdmin: true, superAdmin: true }), a, { tenantId: 't2' });
     assert.equal(r.allowed, false, a);
     assert.equal(!r.allowed && r.code, 'TENANT_MISMATCH');
   }
+});
+
+test('tenant settings need a tenant administrator at any level; administrators are managed by the super administrator only (ROL-009)', () => {
+  assert.equal(ok(mk('L5'), 'tenant.config'), false, 'being L5 is not enough');
+  assert.equal(ok(mk('L1', { tenantAdmin: true }), 'tenant.config'), true);
+  assert.equal(ok(mk('L1', { superAdmin: true }), 'tenant.config'), true);
+  assert.equal(ok(mk('L5', { tenantAdmin: true }), 'tenant.admins'), false);
+  assert.equal(ok(mk('L1', { superAdmin: true }), 'tenant.admins'), true);
+  const r = authorize(mk('L5'), 'tenant.admins', ctx);
+  assert.equal(!r.allowed && r.code, 'NEEDS_SUPER_ADMIN');
 });

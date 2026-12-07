@@ -18,7 +18,8 @@ export type Action =
   | 'view.share'
   | 'data.define'
   | 'schedule.edit'
-  | 'tenant.admin'
+  | 'tenant.config'
+  | 'tenant.admins'
   | 'audit.read';
 
 export interface AuthzContext {
@@ -83,8 +84,11 @@ export function authorize(p: Principal, action: Action, ctx: AuthzContext): Deci
     case 'schedule.edit':
       return needs(4, 'Changing schedules');
     case 'data.define':
-    case 'tenant.admin':
       return needs(5, 'This change');
+    case 'tenant.config':
+      return p.tenantAdmin || p.superAdmin ? allow() : deny('NEEDS_TENANT_ADMIN', 'Changing tenant settings needs the tenant administrator role.');
+    case 'tenant.admins':
+      return p.superAdmin ? allow() : deny('NEEDS_SUPER_ADMIN', 'Only the tenant super administrator can manage administrators.');
     case 'audit.read':
       return p.auditor ? allow() : deny('NOT_AUDITOR', 'Reading the audit log needs the Auditor role.');
   }
