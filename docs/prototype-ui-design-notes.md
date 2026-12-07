@@ -26,7 +26,8 @@ Identical card grids for everything, color-only status, dual-axis charts, tracke
 - **MCP repository**: table of allowed and org-built MCPs with status, origin and tools; a drawer shows read and write tools, the copyable setting with a vault placeholder, and submit, approve, reject and block actions. The submitter cannot approve their own entry; disabled buttons say why.
 - **People and roles** (Admin): a person holds one level plus any number of named roles; super administrator is transferred, not added.
 - **Email delivery** (Admin): provider, sender and vault reference; secrets are refused.
-- **Bulk upload** (Inventory): download a template, upload, see a preview of creates, updates, unchanged and rejected rows, then submit for approval by someone else; past uploads are listed.
+- **Bulk Uploads** (Governance workspace, UX-024): a heading that says how many uploads wait for you, a how-it-works strip, a three-step guided dialog (choose file, check preview, submit), a list of uploads, and a drawer per upload with a progress strip, Approve, Reject and Undo (disabled with the reason for the submitter), the reviewed preview, and the evidence: check value, original file, rejected rows, run log, evidence bundle. Refused submissions are listed too.
+- Everyone in the directory is a viewer by default; the People and roles panel says so.
 - **Single L5**: approving an L5's request is allowed for another L5 or a tenant administrator; the Approve button explains who can act.
 - Email notifications default to on.
 
