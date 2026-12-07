@@ -1,8 +1,9 @@
 import { DatabaseSync } from 'node:sqlite';
-import type { AuditEvent, StaleRecord } from '@omniops/domain';
+import type { AuditEvent, RoleName, StaleRecord } from '@omniops/domain';
 import type { TypeDefinition } from '@omniops/catalog';
 import type { RunRecord } from '@omniops/collector';
 import type { MailConfig, Notification } from '@omniops/notify';
+import type { McpEntry } from '@omniops/mcp';
 
 /**
  * Tenant-scoped persistence. Every method takes the tenant id and every query filters on it,
@@ -19,7 +20,8 @@ export class Store {
       CREATE TABLE IF NOT EXISTS stale (tenant_id TEXT NOT NULL, asset_id TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (tenant_id, asset_id));
       CREATE TABLE IF NOT EXISTS notifications (tenant_id TEXT NOT NULL, id TEXT NOT NULL, to_user TEXT NOT NULL, created_at TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
       CREATE TABLE IF NOT EXISTS tenant_config (tenant_id TEXT NOT NULL, key TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (tenant_id, key));
-      CREATE TABLE IF NOT EXISTS tenant_admins (tenant_id TEXT NOT NULL, user_id TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY (tenant_id, user_id));
+      CREATE TABLE IF NOT EXISTS role_grants (tenant_id TEXT NOT NULL, user_id TEXT NOT NULL, role TEXT NOT NULL, PRIMARY KEY (tenant_id, user_id, role));
+      CREATE TABLE IF NOT EXISTS mcp (tenant_id TEXT NOT NULL, id TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
       CREATE TABLE IF NOT EXISTS audit (tenant_id TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
     `);
   }
@@ -72,33 +74,43 @@ export class Store {
   putMailConfig(tenantId: string, c: MailConfig): void {
     this.db.prepare("INSERT OR REPLACE INTO tenant_config (tenant_id, key, json) VALUES (?, 'mail', ?)").run(tenantId, JSON.stringify(c));
   }
-  /** Administrators of a tenant: many 'admin', exactly one 'super' once the tenant is set up (ROL-009). */
-  listAdmins(tenantId: string): { userId: string; kind: 'admin' | 'super' }[] {
-    return this.db.prepare('SELECT user_id, kind FROM tenant_admins WHERE tenant_id = ? ORDER BY kind DESC, user_id').all(tenantId)
-      .map((r) => ({ userId: r.user_id as string, kind: r.kind as 'admin' | 'super' }));
+  /** Roles people hold in a tenant. A person can hold any number (ROL-012). The super administrator role is held by exactly one person (ROL-010). */
+  listGrants(tenantId: string): { userId: string; role: RoleName }[] {
+    return this.db.prepare('SELECT user_id, role FROM role_grants WHERE tenant_id = ? ORDER BY role, user_id').all(tenantId)
+      .map((r) => ({ userId: r.user_id as string, role: r.role as RoleName }));
   }
-  adminKind(tenantId: string, userId: string): 'admin' | 'super' | null {
-    const r = this.db.prepare('SELECT kind FROM tenant_admins WHERE tenant_id = ? AND user_id = ?').get(tenantId, userId);
-    return r ? (r.kind as 'admin' | 'super') : null;
+  rolesFor(tenantId: string, userId: string): RoleName[] {
+    return this.db.prepare('SELECT role FROM role_grants WHERE tenant_id = ? AND user_id = ? ORDER BY role').all(tenantId, userId).map((r) => r.role as RoleName);
   }
-  addAdmin(tenantId: string, userId: string): void {
-    this.db.prepare("INSERT OR IGNORE INTO tenant_admins (tenant_id, user_id, kind) VALUES (?, ?, 'admin')").run(tenantId, userId);
+  grant(tenantId: string, userId: string, role: RoleName): void {
+    this.db.prepare('INSERT OR IGNORE INTO role_grants (tenant_id, user_id, role) VALUES (?, ?, ?)').run(tenantId, userId, role);
   }
-  removeAdmin(tenantId: string, userId: string): void {
-    this.db.prepare("DELETE FROM tenant_admins WHERE tenant_id = ? AND user_id = ? AND kind = 'admin'").run(tenantId, userId);
+  revoke(tenantId: string, userId: string, role: RoleName): boolean {
+    return Number(this.db.prepare('DELETE FROM role_grants WHERE tenant_id = ? AND user_id = ? AND role = ?').run(tenantId, userId, role).changes) === 1;
   }
-  /** Gives the super administrator role to one person and makes the previous holder an ordinary administrator. One transaction, so there is never zero or two. */
-  setSuperAdmin(tenantId: string, userId: string): void {
+  /** Gives the super administrator role to one person and leaves the previous holder an ordinary tenant administrator. One transaction, so there is never zero or two. */
+  transferSuperAdmin(tenantId: string, userId: string): void {
     this.db.exec('BEGIN');
-    this.db.prepare("UPDATE tenant_admins SET kind = 'admin' WHERE tenant_id = ? AND kind = 'super'").run(tenantId);
-    this.db.prepare("INSERT OR REPLACE INTO tenant_admins (tenant_id, user_id, kind) VALUES (?, ?, 'super')").run(tenantId, userId);
+    this.db.prepare("UPDATE role_grants SET role = 'tenant-admin' WHERE tenant_id = ? AND role = 'tenant-super-admin'").run(tenantId);
+    this.db.prepare("DELETE FROM role_grants WHERE tenant_id = ? AND user_id = ? AND role = 'tenant-admin'").run(tenantId, userId);
+    this.db.prepare("INSERT INTO role_grants (tenant_id, user_id, role) VALUES (?, ?, 'tenant-super-admin')").run(tenantId, userId);
     this.db.exec('COMMIT');
+  }
+  putMcp(e: McpEntry): void {
+    this.db.prepare('INSERT OR REPLACE INTO mcp (tenant_id, id, json) VALUES (?, ?, ?)').run(e.tenantId, e.id, JSON.stringify(e));
+  }
+  getMcp(tenantId: string, id: string): McpEntry | null {
+    const r = this.db.prepare('SELECT json FROM mcp WHERE tenant_id = ? AND id = ?').get(tenantId, id);
+    return r ? (JSON.parse(r.json) as McpEntry) : null;
+  }
+  listMcp(tenantId: string): McpEntry[] {
+    return this.db.prepare('SELECT json FROM mcp WHERE tenant_id = ? ORDER BY id').all(tenantId).map((r) => JSON.parse(r.json) as McpEntry);
   }
   /** Removes only rows whose id starts with `prefix`. Used to unload sample data without touching real data. */
   deleteByIdPrefix(prefix: string): number {
     const like = `${prefix.replace(/[\\%_]/g, '\\$&')}%`;
     let n = 0;
-    for (const [table, col] of [['types', 'id'], ['runs', 'run_id'], ['stale', 'asset_id'], ['audit', 'id']] as const) {
+    for (const [table, col] of [['types', 'id'], ['runs', 'run_id'], ['stale', 'asset_id'], ['audit', 'id'], ['mcp', 'id']] as const) {
       n += Number(this.db.prepare(`DELETE FROM ${table} WHERE ${col} LIKE ? ESCAPE '\\'`).run(like).changes);
     }
     return n;

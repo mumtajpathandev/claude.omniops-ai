@@ -12,7 +12,7 @@ const l1 = mk('l1', 'L1'), l3 = mk('c', 'L3'), l5 = mk('e', 'L5'), l5b = mk('f',
 const code = (r: { ok: boolean; code?: string }) => (r.ok ? 'ok' : r.code);
 
 test('initiate: denied for L1; bad state; L5 with a second L5 is allowed', () => {
-  const a = { reason: 'r', evidenceHash: 'h', eligibleL5Ids: ['e', 'f'] };
+  const a = { reason: 'r', evidenceHash: 'h', eligibleApproverIds: ['e', 'f'] };
   assert.equal(code(initiate(rec('CANDIDATE'), l1, a, NOW)), 'ROLE_TOO_LOW');
   assert.equal(code(initiate(rec('APPROVED_STALE'), l3, a, NOW)), 'BAD_STATE');
   assert.equal(code(initiate(rec('UNASSESSED'), l5, a, NOW)), 'ok');

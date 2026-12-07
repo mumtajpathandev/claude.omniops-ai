@@ -19,6 +19,9 @@ importers:
       '@omniops/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@omniops/mcp':
+        specifier: workspace:*
+        version: link:../../packages/mcp
       '@omniops/notify':
         specifier: workspace:*
         version: link:../../packages/notify
@@ -28,6 +31,8 @@ importers:
   packages/collector: {}
 
   packages/domain: {}
+
+  packages/mcp: {}
 
   packages/notify:
     dependencies:

@@ -13,7 +13,7 @@ function must<T>(r: { ok: true; value: T } | { ok: false; code: string; reason: 
 }
 
 test('GOV-001: L3 initiates; L1 and L2 are denied (ACC-006)', () => {
-  const a = { reason: 'No traffic for 90 days', evidenceHash: 'h1', eligibleL5Ids: ['e', 'f'] };
+  const a = { reason: 'No traffic for 90 days', evidenceHash: 'h1', eligibleApproverIds: ['e', 'f'] };
   assert.equal(must(initiate(rec(), l3, a, NOW)).record.state, 'PENDING_L5_APPROVAL');
   for (const role of ['L1', 'L2'] as Role[]) {
     const r = initiate(rec(), mk('x', role), a, NOW);
@@ -22,12 +22,12 @@ test('GOV-001: L3 initiates; L1 and L2 are denied (ACC-006)', () => {
 });
 
 test('GOV-001: a reason is mandatory', () => {
-  const r = initiate(rec(), l3, { reason: '  ', evidenceHash: 'h', eligibleL5Ids: ['e'] }, NOW);
+  const r = initiate(rec(), l3, { reason: '  ', evidenceHash: 'h', eligibleApproverIds: ['e'] }, NOW);
   assert.equal(!r.ok && r.code, 'REASON_REQUIRED');
 });
 
 test('GOV-002/003: a different L5 approves; the initiator cannot', () => {
-  const pending = must(initiate(rec(), l5a, { reason: 'r', evidenceHash: 'h1', eligibleL5Ids: ['e', 'f'] }, NOW)).record;
+  const pending = must(initiate(rec(), l5a, { reason: 'r', evidenceHash: 'h1', eligibleApproverIds: ['e', 'f'] }, NOW)).record;
   const self = approve(pending, l5a, 'h1', NOW);
   assert.equal(!self.ok && self.code, 'SELF_APPROVAL');
   const other = must(approve(pending, l5b, 'h1', NOW));
@@ -36,12 +36,12 @@ test('GOV-002/003: a different L5 approves; the initiator cannot', () => {
 });
 
 test('GOV-004: an L5 cannot initiate when no other L5 exists, even with a justification', () => {
-  const r = initiate(rec(), l5a, { reason: 'r', evidenceHash: 'h', eligibleL5Ids: ['e'] }, NOW);
-  assert.equal(!r.ok && r.code, 'NO_SECOND_L5');
+  const r = initiate(rec(), l5a, { reason: 'r', evidenceHash: 'h', eligibleApproverIds: ['e'] }, NOW);
+  assert.equal(!r.ok && r.code, 'NO_APPROVER');
 });
 
 test('DAT-022: approval fails if evidence changed since the request', () => {
-  const pending = must(initiate(rec(), l3, { reason: 'r', evidenceHash: 'h1', eligibleL5Ids: ['e'] }, NOW)).record;
+  const pending = must(initiate(rec(), l3, { reason: 'r', evidenceHash: 'h1', eligibleApproverIds: ['e'] }, NOW)).record;
   const r = approve(pending, l5a, 'h2', NOW);
   assert.equal(!r.ok && r.code, 'EVIDENCE_CHANGED');
 });
@@ -66,7 +66,7 @@ test('GOV-005/006: protect needs justification; unlock is L5 only', () => {
 });
 
 test('reject, withdraw and revoke follow their rules', () => {
-  const pending = must(initiate(rec(), l3, { reason: 'r', evidenceHash: 'h', eligibleL5Ids: ['e'] }, NOW)).record;
+  const pending = must(initiate(rec(), l3, { reason: 'r', evidenceHash: 'h', eligibleApproverIds: ['e'] }, NOW)).record;
   assert.equal(withdraw(pending, l5a, NOW).ok, false);
   assert.equal(must(withdraw(pending, l3, NOW)).record.state, 'CANDIDATE');
   assert.equal(reject(pending, l5a, '', NOW).ok, false);
@@ -92,4 +92,26 @@ test('FIN: potential savings only from approved, unchanged evidence; realized ne
   const s = summarize([p], [re], 't1');
   assert.deepEqual(s, { potentialMonthly: 900, realizedMonthly: 500 });
   assert.equal(summarize([p], [re], 't2').potentialMonthly, 0, 'other tenant sees nothing');
+});
+
+
+test('GOV-004: a lone L5 can start a request; another L5 or a tenant administrator decides it, never the initiator', () => {
+  const lone = { id: 'solo', tenantId: 't1', role: 'L5' as const };
+  const admin = { id: 'adm', tenantId: 't1', role: 'L2' as const, roles: ['tenant-admin' as const] };
+  const l3 = { id: 'c', tenantId: 't1', role: 'L3' as const };
+  const none = initiate(rec(), lone, { reason: 'r', evidenceHash: 'h', eligibleApproverIds: ['solo'] }, NOW);
+  assert.equal(!none.ok && none.code, 'NO_APPROVER', 'nobody else could decide it');
+  const started = must(initiate(rec(), lone, { reason: 'r', evidenceHash: 'h', eligibleApproverIds: ['solo', 'adm'] }, NOW)).record;
+  assert.equal(started.initiatorRole, 'L5');
+  const self = approve(started, { ...lone, roles: ['tenant-admin' as const] }, 'h', NOW);
+  assert.equal(!self.ok && self.code, 'SELF_APPROVAL', 'being an administrator does not let the initiator approve');
+  assert.equal(approve(started, l3, 'h', NOW).ok, false);
+  assert.equal(approve(started, admin, 'h', NOW).ok, true, 'a tenant administrator decides an L5 request');
+  assert.equal(reject(started, admin, 'not needed', NOW).ok, true);
+  const byL5 = approve(started, { id: 'other', tenantId: 't1', role: 'L5' }, 'h', NOW);
+  assert.equal(byL5.ok, true);
+
+  const fromL3 = must(initiate(rec(), l3, { reason: 'r', evidenceHash: 'h', eligibleApproverIds: ['e'] }, NOW)).record;
+  const denied = approve(fromL3, admin, 'h', NOW);
+  assert.equal(!denied.ok && denied.code, 'ROLE_TOO_LOW', 'a tenant administrator below L5 cannot decide a request an L3 started');
 });

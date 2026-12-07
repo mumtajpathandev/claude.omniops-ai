@@ -56,7 +56,7 @@ test('NTF-008: delivery success is recorded; a failing provider is recorded, not
 });
 
 test('NTF-010: a change to tenant settings or administrators tells every tenant administrator and the super administrator, and nobody else', () => {
-  const admins = [{ ...P('ta', 'L4'), tenantAdmin: true }, { ...P('sa', 'L1'), superAdmin: true }, P('plain', 'L5'), { ...P('far', 'L4', 'globex'), tenantAdmin: true }];
+  const admins = [{ ...P('ta', 'L4'), roles: ['tenant-admin' as const] }, { ...P('sa', 'L1'), roles: ['tenant-super-admin' as const] }, P('plain', 'L5'), { ...P('far', 'L4', 'globex'), roles: ['tenant-admin' as const] }];
   const e = ev('tenant.notification-config', 'ta');
   const got = notificationsFor(e, { members: admins, initiatorOf: () => undefined });
   assert.deepEqual(got.map((n) => n.to).sort(), ['sa', 'ta']);

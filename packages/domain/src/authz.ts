@@ -1,4 +1,4 @@
-import { ROLE_RANK, allow, deny, type Decision, type Principal } from './types.ts';
+import { ROLE_RANK, allow, deny, hasRole, type Decision, type Principal, type Role, type RoleName } from './types.ts';
 
 /** One entry per row of the authorization matrix (MASTER-PRD Appendix F). */
 export type Action =
@@ -20,6 +20,10 @@ export type Action =
   | 'schedule.edit'
   | 'tenant.config'
   | 'tenant.admins'
+  | 'roles.grant'
+  | 'import.submit'
+  | 'mcp.submit'
+  | 'mcp.review'
   | 'audit.read';
 
 export interface AuthzContext {
@@ -27,6 +31,10 @@ export interface AuthzContext {
   tenantId: string;
   /** Who started the thing being decided (GOV-003). */
   initiatorId?: string;
+  /** Level of the person who started the request. A tenant administrator can only decide a request started by an L5 (GOV-004). */
+  initiatorRole?: Role;
+  /** The role being granted or revoked, for roles.grant. */
+  role?: RoleName;
   /** Who requested a pull request or deployment (separation of duties). */
   requestedById?: string;
 }
@@ -54,7 +62,10 @@ export function authorize(p: Principal, action: Action, ctx: AuthzContext): Deci
       return needs(3, 'Stale governance');
     case 'stale.approve':
     case 'stale.reject': {
-      if (r < 5) return deny('ROLE_TOO_LOW', `Only an L5 can decide stale requests. You are ${p.role}.`);
+      // An L5 decides any request. A tenant administrator can decide a request an L5 started, so a single L5 is never stuck (GOV-004).
+      if (r < 5 && !(hasRole(p, 'tenant-admin') && ctx.initiatorRole === 'L5')) {
+        return deny('ROLE_TOO_LOW', `Only an L5 can decide stale requests, or a tenant administrator for a request an L5 started. You are ${p.role}.`);
+      }
       if (ctx.initiatorId && ctx.initiatorId === p.id) {
         return deny('SELF_APPROVAL', 'You started this request, so a different L5 must decide it.');
       }
@@ -70,7 +81,7 @@ export function authorize(p: Principal, action: Action, ctx: AuthzContext): Deci
       if (ctx.requestedById && ctx.requestedById === p.id) {
         return deny('SELF_APPROVAL', 'You requested this, so someone else must approve it.');
       }
-      const has = action === 'pr.approve' ? p.repoReviewer : p.deployApprover;
+      const has = hasRole(p, action === 'pr.approve' ? 'repo-reviewer' : 'deploy-approver');
       return has
         ? allow()
         : deny('NOT_RULE_APPROVER', action === 'pr.approve'
@@ -78,7 +89,7 @@ export function authorize(p: Principal, action: Action, ctx: AuthzContext): Deci
             : 'Deployment approval follows the CI/CD environment rule, not your level.');
     }
     case 'agent.control':
-      return p.agentAdmin ? allow() : deny('NEEDS_AGENT_ADMIN', 'Needs the agent operations administrator permission.');
+      return hasRole(p, 'agent-admin') ? allow() : deny('NEEDS_AGENT_ADMIN', 'Needs the agent operations administrator permission.');
     case 'view.share':
       return needs(3, 'Sharing a view');
     case 'schedule.edit':
@@ -86,10 +97,23 @@ export function authorize(p: Principal, action: Action, ctx: AuthzContext): Deci
     case 'data.define':
       return needs(5, 'This change');
     case 'tenant.config':
-      return p.tenantAdmin || p.superAdmin ? allow() : deny('NEEDS_TENANT_ADMIN', 'Changing tenant settings needs the tenant administrator role.');
+      return hasRole(p, 'tenant-admin') ? allow() : deny('NEEDS_TENANT_ADMIN', 'Changing tenant settings needs the tenant administrator role.');
     case 'tenant.admins':
-      return p.superAdmin ? allow() : deny('NEEDS_SUPER_ADMIN', 'Only the tenant super administrator can manage administrators.');
+      return hasRole(p, 'tenant-super-admin') ? allow() : deny('NEEDS_SUPER_ADMIN', 'Only the tenant super administrator can manage administrators.');
+    case 'roles.grant':
+      // Administrator roles are handed out by the super administrator; every other role by a tenant administrator (ROL-012).
+      return ctx.role === 'tenant-admin' || ctx.role === 'tenant-super-admin'
+        ? (hasRole(p, 'tenant-super-admin') ? allow() : deny('NEEDS_SUPER_ADMIN', 'Only the tenant super administrator can give or remove administrator roles.'))
+        : (hasRole(p, 'tenant-admin') ? allow() : deny('NEEDS_TENANT_ADMIN', 'Giving a role needs the tenant administrator role.'));
+    case 'import.submit':
+      return r >= 4 || hasRole(p, 'data-import-admin') ? allow() : deny('ROLE_TOO_LOW', `Submitting a bulk upload needs L4 or above, or the data import administrator role. You are ${p.role}.`);
+    case 'mcp.submit':
+      return r >= 4 || hasRole(p, 'mcp-dashboard-admin') ? allow() : deny('ROLE_TOO_LOW', `Registering an MCP needs L4 or above, or the MCP dashboard administrator role. You are ${p.role}.`);
+    case 'mcp.review': {
+      if (!hasRole(p, 'mcp-dashboard-admin')) return deny('NEEDS_MCP_ADMIN', 'Reviewing an MCP needs the MCP dashboard administrator role.');
+      return ctx.initiatorId && ctx.initiatorId === p.id ? deny('SELF_APPROVAL', 'You submitted this MCP, so a different administrator must review it.') : allow();
+    }
     case 'audit.read':
-      return p.auditor ? allow() : deny('NOT_AUDITOR', 'Reading the audit log needs the Auditor role.');
+      return hasRole(p, 'auditor') ? allow() : deny('NOT_AUDITOR', 'Reading the audit log needs the Auditor role.');
   }
 }

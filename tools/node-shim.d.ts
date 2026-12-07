@@ -13,7 +13,7 @@ declare module 'node:assert/strict' {
     equal(a: unknown, b: unknown, m?: string): void;
     notEqual(a: unknown, b: unknown, m?: string): void;
     deepEqual(a: unknown, b: unknown, m?: string): void;
-    ok(v: unknown, m?: string): void;
+    ok(v: unknown, m?: string): asserts v;
     match(s: string, re: RegExp, m?: string): void;
     throws(fn: () => unknown, e?: unknown): void;
     rejects(fn: Promise<unknown> | (() => Promise<unknown>), e?: unknown): Promise<void>;

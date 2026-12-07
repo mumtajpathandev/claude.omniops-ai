@@ -1,6 +1,6 @@
 import { authorize } from './authz.ts';
 import { auditEvent } from './audit.ts';
-import { ROLE_RANK, fail, okResult, type AuditEvent, type Principal, type Result } from './types.ts';
+import { ROLE_RANK, fail, okResult, type AuditEvent, type Principal, type Result, type Role } from './types.ts';
 
 /** MASTER-PRD 5.2. Stale is a governance label only; no resource is ever touched (GOV-002). */
 export type StaleState = 'UNASSESSED' | 'CANDIDATE' | 'PENDING_L5_APPROVAL' | 'APPROVED_STALE' | 'PROTECTED_NOT_STALE';
@@ -10,6 +10,8 @@ export interface StaleRecord {
   assetId: string;
   state: StaleState;
   initiatorId?: string;
+  /** Level of the person who started it. A tenant administrator may decide an L5's request (GOV-004). */
+  initiatorRole?: Role;
   deciderId?: string;
   reason?: string;
   /** Hash of the evidence the current request or approval is bound to (DAT-022). */
@@ -25,7 +27,7 @@ const done = (r: StaleRecord, p: Principal, action: string, detail: string, now:
 
 /** GOV-001, GOV-003, GOV-004. */
 export function initiate(
-  rec: StaleRecord, actor: Principal, a: { reason: string; evidenceHash: string; eligibleL5Ids: string[] }, now: Date,
+  rec: StaleRecord, actor: Principal, a: { reason: string; evidenceHash: string; eligibleApproverIds: string[] }, now: Date,
 ): Result<Transition> {
   const d = authorize(actor, 'stale.initiate', { tenantId: rec.tenantId });
   if (!d.allowed) return fail(d.code, d.reason);
@@ -34,17 +36,17 @@ export function initiate(
     return fail('BAD_STATE', `A request cannot start from ${rec.state}.`);
   }
   if (ROLE_RANK[actor.role] === 5) {
-    const others = a.eligibleL5Ids.filter((id) => id !== actor.id);
+    const others = a.eligibleApproverIds.filter((id) => id !== actor.id);
     if (others.length < 1) {
-      return fail('NO_SECOND_L5', 'No other eligible L5 exists in this scope, so an L5-initiated request is blocked.');
+      return fail('NO_APPROVER', 'Nobody else can approve this: it needs another L5 or a tenant administrator. A single L5 may start a request, but someone else must decide it.');
     }
   }
-  return done({ ...rec, state: 'PENDING_L5_APPROVAL', initiatorId: actor.id, reason: a.reason, evidenceHash: a.evidenceHash, deciderId: undefined, needsReview: false }, actor, 'stale.initiate', a.reason, now);
+  return done({ ...rec, state: 'PENDING_L5_APPROVAL', initiatorId: actor.id, initiatorRole: actor.role, reason: a.reason, evidenceHash: a.evidenceHash, deciderId: undefined, needsReview: false }, actor, 'stale.initiate', a.reason, now);
 }
 
 /** GOV-002. The evidence must be unchanged since the request (DAT-022). */
 export function approve(rec: StaleRecord, actor: Principal, currentEvidenceHash: string, now: Date): Result<Transition> {
-  const d = authorize(actor, 'stale.approve', { tenantId: rec.tenantId, ...(rec.initiatorId ? { initiatorId: rec.initiatorId } : {}) });
+  const d = authorize(actor, 'stale.approve', { tenantId: rec.tenantId, ...(rec.initiatorId ? { initiatorId: rec.initiatorId } : {}), ...(rec.initiatorRole ? { initiatorRole: rec.initiatorRole } : {}) });
   if (!d.allowed) return fail(d.code, d.reason);
   if (rec.state !== 'PENDING_L5_APPROVAL') return fail('BAD_STATE', `Nothing to approve in state ${rec.state}.`);
   if (rec.evidenceHash !== currentEvidenceHash) {
@@ -54,7 +56,7 @@ export function approve(rec: StaleRecord, actor: Principal, currentEvidenceHash:
 }
 
 export function reject(rec: StaleRecord, actor: Principal, reason: string, now: Date): Result<Transition> {
-  const d = authorize(actor, 'stale.reject', { tenantId: rec.tenantId, ...(rec.initiatorId ? { initiatorId: rec.initiatorId } : {}) });
+  const d = authorize(actor, 'stale.reject', { tenantId: rec.tenantId, ...(rec.initiatorId ? { initiatorId: rec.initiatorId } : {}), ...(rec.initiatorRole ? { initiatorRole: rec.initiatorRole } : {}) });
   if (!d.allowed) return fail(d.code, d.reason);
   if (rec.state !== 'PENDING_L5_APPROVAL') return fail('BAD_STATE', `Nothing to reject in state ${rec.state}.`);
   if (!reason.trim()) return fail('REASON_REQUIRED', 'A reason is required.');
@@ -62,7 +64,7 @@ export function reject(rec: StaleRecord, actor: Principal, reason: string, now: 
 }
 
 export function withdraw(rec: StaleRecord, actor: Principal, now: Date): Result<Transition> {
-  const d = authorize(actor, 'stale.withdraw', { tenantId: rec.tenantId, ...(rec.initiatorId ? { initiatorId: rec.initiatorId } : {}) });
+  const d = authorize(actor, 'stale.withdraw', { tenantId: rec.tenantId, ...(rec.initiatorId ? { initiatorId: rec.initiatorId } : {}), ...(rec.initiatorRole ? { initiatorRole: rec.initiatorRole } : {}) });
   if (!d.allowed) return fail(d.code, d.reason);
   if (rec.state !== 'PENDING_L5_APPROVAL') return fail('BAD_STATE', `Nothing to withdraw in state ${rec.state}.`);
   return done({ ...rec, state: 'CANDIDATE' }, actor, 'stale.withdraw', 'Withdrawn by initiator', now);

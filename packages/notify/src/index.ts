@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { ROLE_RANK, type AuditEvent, type Principal } from '@omniops/domain';
+import { ROLE_RANK, hasRole, type AuditEvent, type Principal } from '@omniops/domain';
 
 /** Notifications (MASTER-PRD NTF-004 to NTF-009). Email is the default channel. */
 
@@ -22,7 +22,7 @@ export const APPROVAL_REQUEST_ACTIONS = new Set(['stale.initiate', 'upload.submi
 export const APPROVAL_DECISION_ACTIONS = new Set(['stale.approve', 'stale.reject', 'upload.approve', 'upload.reject']);
 
 /** Changes to tenant settings or administrators: every tenant administrator and the super administrator is told (NTF-010). */
-export const ADMIN_ACTIONS = new Set(['tenant.notification-config', 'tenant.admin-add', 'tenant.admin-remove', 'tenant.super-admin-transfer']);
+export const ADMIN_ACTIONS = new Set(['tenant.notification-config', 'tenant.role-grant', 'tenant.role-revoke', 'tenant.super-admin-transfer']);
 
 export interface Context {
   /** Everyone in the event's tenant. */
@@ -50,7 +50,7 @@ export function notificationsFor(e: AuditEvent, ctx: Context): Notification[] {
   const initiator = ctx.initiatorOf(e);
 
   if (ASSET_CHANGE_ACTIONS.has(e.action)) for (const m of members) if (ROLE_RANK[m.role] >= 3) add(m.id, 'asset-change');
-  if (ADMIN_ACTIONS.has(e.action)) for (const m of members) if (m.tenantAdmin || m.superAdmin) add(m.id, 'admin-change');
+  if (ADMIN_ACTIONS.has(e.action)) for (const m of members) if (hasRole(m, 'tenant-admin')) add(m.id, 'admin-change');
   if (APPROVAL_REQUEST_ACTIONS.has(e.action)) {
     add(e.actor, 'approval-needed');
     for (const m of members) if (ROLE_RANK[m.role] === 5 && m.id !== e.actor) add(m.id, 'approval-needed');

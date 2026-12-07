@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse, type Server } 
 import { randomUUID } from 'node:crypto';
 import {
   approve, auditEvent, authorize, initiate, onEvidenceChanged, protect, reject, unlock, withdraw, revoke,
-  type Action, type AuditEvent, type Principal, type Result, type StaleRecord, type Transition,
+  directRolesOf, hasRole, ROLE_NAMES, type Action, type AuditEvent, type Principal, type Result, type RoleName, type StaleRecord, type Transition,
 } from '@omniops/domain';
 import {
   applySchema, checkFrequency, impactPreview, parseFieldLines, slug, validateDefinition,
@@ -12,6 +12,7 @@ import {
   FailureTracker, LeaseStore, RecordSink, WatermarkStore, runCollection,
   type Clock, type Connector, type RunMode,
 } from '@omniops/collector';
+import { clientConfig, fingerprintOf, transition as mcpMove, validateEntry as validateMcp, agentTools, blockedForAgents, type McpEntry } from '@omniops/mcp';
 import { deliver, mailerFor, notificationsFor, OutboxMailer, SENDABLE, validateMailConfig, type Mailer } from '@omniops/notify';
 import type { Directory } from './auth.ts';
 import { Store } from './store.ts';
@@ -46,19 +47,15 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
 
   const mailer = deps.mailer ?? new OutboxMailer();
 
-  // A tenant with no administrators yet is seeded from the directory's flags (development) or from provisioning (production).
+  // A tenant with no role grants yet is seeded from the directory (development) or from provisioning (production).
   for (const t of new Set([...directory.values()].map((d) => d.tenantId))) {
-    if (store.listAdmins(t).length) continue;
-    const mine = [...directory.values()].filter((d) => d.tenantId === t);
-    const sup = mine.find((d) => d.superAdmin);
-    if (sup) store.setSuperAdmin(t, sup.id);
-    for (const a of mine.filter((d) => d.tenantAdmin && d.id !== sup?.id)) store.addAdmin(t, a.id);
+    if (store.listGrants(t).length) continue;
+    for (const d of [...directory.values()].filter((x) => x.tenantId === t)) for (const r of directRolesOf(d)) store.grant(t, d.id, r);
   }
-  /** The directory says who someone is; the store says whether they administer the tenant. */
+  /** The directory says who someone is; the store says which roles they hold. */
   const resolve = (d: Principal): Principal => {
-    const { tenantAdmin: _a, superAdmin: _s, ...rest } = d;
-    const k = store.adminKind(d.tenantId, d.id);
-    return { ...rest, ...(k ? { tenantAdmin: true } : {}), ...(k === 'super' ? { superAdmin: true } : {}) };
+    const { agentAdmin: _a, auditor: _u, repoReviewer: _r, deployApprover: _d, roles: _o, ...rest } = d;
+    return { ...rest, roles: store.rolesFor(d.tenantId, d.id) };
   };
   const inflight = new Set<Promise<unknown>>();
   /** Every audited event may notify people (NTF-005, NTF-006). Sending never blocks or fails the request. */
@@ -72,7 +69,7 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
     }
   };
 
-  function need(p: Principal, action: Action, tenantId: string, extra: { initiatorId?: string } = {}): void {
+  function need(p: Principal, action: Action, tenantId: string, extra: { initiatorId?: string; role?: RoleName } = {}): void {
     const d = authorize(p, action, { tenantId, ...extra });
     if (!d.allowed) throw new HttpError(403, d.code, d.reason);
   }
@@ -154,31 +151,86 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
         audit(auditEvent(p.tenantId, p.id, 'tenant.notification-config', 'notifications', `${r.config.provider} from ${r.config.fromAddress}`, nowDate()));
         return { status: 200, json: { config: r.config, canSend: SENDABLE.has(r.config.provider) } };
       }
-      if (seg[2] === 'admins' && seg.length === 3 && method === 'GET') { need(p, 'tenant.config', p.tenantId); return { status: 200, json: store.listAdmins(p.tenantId) }; }
-      if (seg[2] === 'admins' && seg.length === 3 && method === 'POST') {
-        need(p, 'tenant.admins', p.tenantId);
+      if (seg[2] === 'roles' && seg.length === 3 && method === 'GET') { need(p, 'tenant.config', p.tenantId); return { status: 200, json: store.listGrants(p.tenantId) }; }
+      if (seg[2] === 'roles' && seg.length === 3 && method === 'POST') {
+        const role = roleOr422(body.role);
+        need(p, 'roles.grant', p.tenantId, { role });
         const userId = memberOr422(p, body.userId);
-        store.addAdmin(p.tenantId, userId);
-        audit(auditEvent(p.tenantId, p.id, 'tenant.admin-add', userId, 'Made tenant administrator', nowDate()));
-        return { status: 201, json: store.listAdmins(p.tenantId) };
+        if (role === 'tenant-super-admin') throw new HttpError(409, 'USE_TRANSFER', 'The super administrator role is moved, not added. Use the transfer.');
+        store.grant(p.tenantId, userId, role);
+        audit(auditEvent(p.tenantId, p.id, 'tenant.role-grant', userId, `Given ${role}`, nowDate()));
+        return { status: 201, json: store.listGrants(p.tenantId) };
       }
-      if (seg[2] === 'admins' && seg.length === 4 && method === 'DELETE') {
-        need(p, 'tenant.admins', p.tenantId);
+      if (seg[2] === 'roles' && seg.length === 5 && method === 'DELETE') {
+        const role = roleOr422(decodeURIComponent(seg[4]!));
+        need(p, 'roles.grant', p.tenantId, { role });
+        if (role === 'tenant-super-admin') throw new HttpError(409, 'SUPER_ADMIN_REQUIRED', 'A tenant always has one super administrator. Transfer the role first.');
         const userId = decodeURIComponent(seg[3]!);
-        const k = store.adminKind(p.tenantId, userId);
-        if (k === 'super') throw new HttpError(409, 'SUPER_ADMIN_REQUIRED', 'A tenant always has one super administrator. Transfer the role first.');
-        if (!k) throw new HttpError(404, 'NOT_FOUND', 'That person is not a tenant administrator.');
-        store.removeAdmin(p.tenantId, userId);
-        audit(auditEvent(p.tenantId, p.id, 'tenant.admin-remove', userId, 'Removed as tenant administrator', nowDate()));
-        return { status: 200, json: store.listAdmins(p.tenantId) };
+        if (!store.revoke(p.tenantId, userId, role)) throw new HttpError(404, 'NOT_FOUND', 'That person does not hold that role.');
+        audit(auditEvent(p.tenantId, p.id, 'tenant.role-revoke', userId, `Removed ${role}`, nowDate()));
+        return { status: 200, json: store.listGrants(p.tenantId) };
       }
       if (seg[2] === 'super-admin' && seg.length === 3 && method === 'PUT') {
         need(p, 'tenant.admins', p.tenantId);
         const userId = memberOr422(p, body.userId);
         if (userId === p.id) throw new HttpError(409, 'ALREADY_SUPER_ADMIN', 'You are already the super administrator.');
-        store.setSuperAdmin(p.tenantId, userId);
+        store.transferSuperAdmin(p.tenantId, userId);
         audit(auditEvent(p.tenantId, p.id, 'tenant.super-admin-transfer', userId, `From ${p.id} to ${userId}`, nowDate()));
-        return { status: 200, json: store.listAdmins(p.tenantId) };
+        return { status: 200, json: store.listGrants(p.tenantId) };
+      }
+    }
+
+    // ---- MCP repository (MCP-001 to MCP-010) ----
+    if (seg[1] === 'mcp') {
+      const admin = rolesSeeing(p);
+      if (seg.length === 2 && method === 'GET') {
+        need(p, 'view', p.tenantId);
+        // Everyone sees what is approved; reviewers also see work in progress (MCP-003).
+        const all = store.listMcp(p.tenantId);
+        return { status: 200, json: (admin ? all : all.filter((m) => m.status === 'approved')).map(mcpView) };
+      }
+      if (seg.length === 2 && method === 'POST') {
+        need(p, 'mcp.submit', p.tenantId);
+        const r = validateMcp(body, store.listMcp(p.tenantId).map((m) => m.name));
+        if (!r.ok) throw new HttpError(422, 'INVALID_MCP', r.error);
+        const draft: McpEntry = { ...r.entry, id: `mcp-${randomUUID()}`, tenantId: p.tenantId, status: 'draft', submittedBy: p.id, fingerprint: fingerprintOf(r.entry) };
+        const m = mcpMove(draft, 'submit', p.id);
+        store.putMcp((m as { entry: McpEntry }).entry);
+        audit(auditEvent(p.tenantId, p.id, 'mcp.submit', draft.id, `${draft.name} ${draft.version} (${draft.origin})`, nowDate()));
+        return { status: 201, json: mcpView(store.getMcp(p.tenantId, draft.id)!) };
+      }
+      const cur = store.getMcp(p.tenantId, decodeURIComponent(seg[2] ?? ''));
+      if (!cur || (!admin && cur.status !== 'approved')) throw new HttpError(404, 'NOT_FOUND', 'No such MCP.');
+      if (seg.length === 3 && method === 'GET') { need(p, 'view', p.tenantId); return { status: 200, json: mcpView(cur) }; }
+      if (seg[3] === 'config' && method === 'GET') {
+        need(p, 'view', p.tenantId);
+        if (cur.status !== 'approved') throw new HttpError(409, 'NOT_APPROVED', 'Only an approved MCP has a setting to copy.');
+        return { status: 200, json: clientConfig(cur) };
+      }
+      if (seg.length === 3 && method === 'PUT') {
+        need(p, 'mcp.submit', p.tenantId);
+        const others = store.listMcp(p.tenantId).filter((m) => m.id !== cur.id).map((m) => m.name);
+        const r = validateMcp({ ...cur, ...body, name: cur.name, origin: cur.origin }, others);
+        if (!r.ok) throw new HttpError(422, 'INVALID_MCP', r.error);
+        const fp = fingerprintOf(r.entry);
+        // A change to anything that was reviewed sends an approved MCP back to review (MCP-007).
+        const edited: McpEntry = { ...cur, ...r.entry, fingerprint: fp };
+        const next = cur.status === 'approved' && fp !== cur.fingerprint ? (mcpMove(edited, 'submit', p.id) as { entry: McpEntry }).entry : edited;
+        store.putMcp(next);
+        audit(auditEvent(p.tenantId, p.id, 'mcp.edit', cur.id, next.status === 'pending-review' && cur.status === 'approved' ? 'Changed; back in review' : 'Changed', nowDate()));
+        return { status: 200, json: mcpView(next) };
+      }
+      if (seg.length === 4 && method === 'POST') {
+        const op = seg[3]!;
+        if (op === 'submit') need(p, 'mcp.submit', p.tenantId);
+        else if (['approve', 'reject'].includes(op)) need(p, 'mcp.review', p.tenantId, { initiatorId: cur.submittedBy });
+        else if (['block', 'deprecate', 'restore'].includes(op)) need(p, 'mcp.review', p.tenantId);
+        else throw new HttpError(404, 'NOT_FOUND', 'Not found.');
+        const m = mcpMove(cur, op as 'submit', p.id, String(body.reason ?? ''));
+        if (!m.ok) throw new HttpError(m.code === 'REASON_REQUIRED' ? 422 : 409, m.code, m.reason);
+        store.putMcp(m.entry);
+        audit(auditEvent(p.tenantId, p.id, `mcp.${op}`, cur.id, `${cur.name}${body.reason ? ': ' + body.reason : ''}`, nowDate()));
+        return { status: 200, json: mcpView(m.entry) };
       }
     }
 
@@ -188,6 +240,15 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
     throw new HttpError(404, 'NOT_FOUND', 'Not found.');
   }
 
+  /** Reviewers of the MCP repository see every entry, not only approved ones. */
+  const rolesSeeing = (p: Principal): boolean => authorize(p, 'mcp.review', { tenantId: p.tenantId }).allowed;
+  /** What the repository shows: the entry, what agents may use and what they never get. */
+  const mcpView = (m: McpEntry) => ({ ...m, agentTools: agentTools(m).map((t) => t.name), blockedForAgents: blockedForAgents(m).map((t) => t.name) });
+
+  function roleOr422(role: unknown): RoleName {
+    if (!ROLE_NAMES.includes(role as RoleName)) throw new HttpError(422, 'UNKNOWN_ROLE', `role must be one of: ${ROLE_NAMES.join(', ')}.`);
+    return role as RoleName;
+  }
   /** The person must already belong to this tenant. */
   function memberOr422(p: Principal, userId: unknown): string {
     const m = typeof userId === 'string' ? directory.get(userId) : undefined;
@@ -293,8 +354,8 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
     const now = nowDate();
     if (op === 'initiate') {
       const cur = store.getStale(p.tenantId, assetId) ?? { tenantId: p.tenantId, assetId, state: 'CANDIDATE' as const };
-      const eligibleL5Ids = [...directory.values()].filter((d) => d.tenantId === p.tenantId && d.role === 'L5').map((d) => d.id);
-      return saveTransition(unwrap(initiate(cur, p, { reason, evidenceHash: currentEvidence(p.tenantId, assetId), eligibleL5Ids }, now)));
+      const eligibleApproverIds = [...directory.values()].filter((d) => d.tenantId === p.tenantId).map(resolve).filter((d) => d.role === 'L5' || hasRole(d, 'tenant-admin')).map((d) => d.id);
+      return saveTransition(unwrap(initiate(cur, p, { reason, evidenceHash: currentEvidence(p.tenantId, assetId), eligibleApproverIds }, now)));
     }
     const cur = staleOr404(p, assetId);
     switch (op) {

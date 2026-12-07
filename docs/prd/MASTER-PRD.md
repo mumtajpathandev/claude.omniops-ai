@@ -115,6 +115,8 @@ Executive sponsor; platform engineering; SRE/operations; engineering manager; Fi
 | ROL-009 | **Tenant administration roles.** Every tenant has **one tenant super administrator** and **any number of tenant administrators**. These are administration roles, separate from levels L1 to L5 and from the agent-operations and auditor permissions: a person of any level can hold one. Tenant administrators change tenant settings (email delivery, integrations, schedules, retry policy, notification rules). The super administrator can do everything a tenant administrator can, and in addition adds and removes tenant administrators and transfers the super administrator role. | NEW |
 | ROL-010 | **Exactly one super administrator, always.** The role cannot be removed, only transferred to another member of the same tenant, and the previous holder becomes an ordinary tenant administrator in the same step, so a tenant never has none or two. A new tenant is provisioned with its super administrator. Neither role bypasses separation of duties: an administrator cannot approve their own stale request (GOV-003) or any gate in PRN-005 and PRN-006. | NEW |
 | ROL-011 | Adding, removing and transferring administrators, and every change to tenant settings, are audited and emailed to all tenant administrators and the super administrator (NTF-010). A person must already be a member of the tenant to be made an administrator. Access to settings is decided server-side. | NEW |
+| ROL-012 | **One level, many roles.** Every person has exactly one level (L1 to L5) and may hold any number of **named roles**. The named roles are: tenant-super-admin, tenant-admin, mcp-dashboard-admin, data-import-admin, agent-admin, auditor, repo-reviewer, deploy-approver. A role opens only its own functions and never raises the level. Administrator roles (tenant-admin, tenant-super-admin) are given and removed by the super administrator; every other role by a tenant administrator. Each grant is audited and emailed to the administrators (NTF-010). | NEW |
+| ROL-013 | **Roles that include roles.** tenant-super-admin includes tenant-admin; tenant-admin includes mcp-dashboard-admin and data-import-admin. They do not include agent-admin, auditor, repo-reviewer or deploy-approver: agent operations, audit, and the repository and deployment rules stay separate on purpose. | NEW |
 
 ---
 
@@ -150,7 +152,7 @@ Executive sponsor; platform engineering; SRE/operations; engineering manager; Fi
 | GOV-001 | L3, L4 and L5 may initiate a stale classification with a reason and evidence; the system creates a pending request. | v3 §4 |
 | GOV-002 | A distinct L5 approves or rejects. On approval the asset receives the Stale label and becomes an approved stale candidate. The underlying resource is untouched. | v3 §4 |
 | GOV-003 | Self-approval is always rejected by the API and workflow engine, not merely hidden. An L5 initiator requires a different L5 approver. | v3 §4 |
-| GOV-004 | If fewer than two eligible L5 approvers exist in the asset's scope, an L5-initiated request MUST be blocked with an explanation and an administrator alert. There is no bypass, including break-glass. | **NEW** (deadlock otherwise) |
+| GOV-004 | **A single L5 is allowed.** A tenant may have only one L5. An L5 can start a request, but never decide their own: it is decided by **another L5 or by a tenant administrator** (tenant-admin or tenant-super-admin, at any level). A tenant administrator can decide only requests started by an L5; requests started by L3 or L4 are decided by an L5. If nobody else qualifies, the request is blocked with an explanation and an administrator alert. There is no bypass, including break-glass. | **NEW** (changed 7 Dec on the product owner's instruction) |
 | GOV-005 | **Not Stale / Protect:** L3+ may mark an asset Not Stale / Protect with mandatory justification. This removes it from stale candidates and potential-savings calculations, records actor, time and reason, and applies a suppression lock that excludes the asset from automated stale scans. | v3+v4 |
 | GOV-006 | **Unlock:** a protected asset re-enters assessment only after an explicit unlock by an authorized user with justification. Proposed authority: L5 (DEC-01). | v3+v4; authority NEW |
 | GOV-007 | Reassessment creates a new evidence snapshot and a new decision. Prior decisions remain immutable. | v3 §4 |
@@ -300,9 +302,9 @@ Coverage (`COMPLETE` / `PARTIAL` / `UNKNOWN`) is a separate attribute and never 
 
 ## 12. Experience requirements
 
-### 12.1 Workspaces (18)
+### 12.1 Workspaces (19)
 
-Command: Master Dashboard; Executive Insights. Operations: Health & Log Intelligence; Monitoring & Incidents; Asset Inventory; Asset Topology. Intelligence: AI Engineering Review; FinOps & Cost Intelligence; Security & Governance. Governance: Stale Asset Management; Approval Centre; Progress & Follow-ups; Reports & Insights. Platform: Data Catalog; Integration Marketplace; Admin Control Center; Platform Operations; **Agent Operations Center** (v4 §7). Plus a unified **Activity & Notifications** surface (v4 §8).
+Command: Master Dashboard; Executive Insights. Operations: Health & Log Intelligence; Monitoring & Incidents; Asset Inventory; Asset Topology. Intelligence: AI Engineering Review; FinOps & Cost Intelligence; Security & Governance. Governance: Stale Asset Management; Approval Centre; Progress & Follow-ups; Reports & Insights. Platform: Data Catalog; **MCP Repository**; Integration Marketplace; Admin Control Center; Platform Operations; **Agent Operations Center** (v4 §7). Plus a unified **Activity & Notifications** surface (v4 §8).
 
 ### 12.2 Minimum content per workspace
 
@@ -327,6 +329,7 @@ Command: Master Dashboard; Executive Insights. Operations: Health & Log Intellig
 | UX-017 | Agent Operations Center | See AOC-001 to AOC-004 | v4 |
 | UX-018 | Activity & Notifications | Agent run events, findings, approvals and digests in one permission-scoped surface | v4 §8 |
 | UX-019 | Data Catalog | Field editor with one row per field (name, type, sensitive flag) and a preview of how records will look; list of data types (built in and user-defined) in a data table; define a type from a template or from scratch; per type: fields, source, schedule, retry policy, retention, audience, run history (first run full, later incremental), open data, run now, add to dashboard | NEW |
+| UX-020 | MCP Repository | Table of MCP servers (USE-010) with origin, status, version, owner, tools (read and write marked); filters for org-built and third-party; entry detail with the tools agents may use and the ones they never get; register, edit, submit, approve, reject, block, deprecate; copyable setting | NEW |
 
 ### 12.3 Agent Operations Center
 
@@ -383,6 +386,24 @@ Command: Master Dashboard; Executive Insights. Operations: Health & Log Intellig
 | NTF-010 | **Administrators are told of administration changes.** Any change to email settings, to tenant administrators or to the super administrator sends an email to every tenant administrator and the super administrator, with the actor, what changed and when. | NEW |
 | NTF-011 | **Email delivery is configured per tenant.** A tenant administrator chooses the provider (SMTP, a cloud email service, a webhook relay, or the internal outbox for testing), the sender address and name, and the provider details (host and port, region, or address). Credentials are never entered or stored in the setting: only a reference to the vault (SEC-005) is. Invalid settings are refused with a reason. A provider the platform cannot yet send with is accepted but marked "cannot send", and its deliveries are recorded as failed (NTF-008) instead of being dropped. Until a tenant sets this up, the platform default applies. | NEW |
 
+### 12.7 MCP repository (NEW)
+
+A workspace in the Platform group that shows which MCP servers the organisation allows, and the ones it built itself.
+
+| ID | Requirement | Src |
+|---|---|---|
+| MCP-001 | **MCP Repository workspace.** A catalogue of MCP servers, each either *org-built* (the organisation's own) or *third-party*, with status (draft, pending review, approved, rejected, deprecated, blocked), version, owner and tools. | NEW |
+| MCP-002 | **What an entry records.** Name, origin, purpose, transport (remote https address, or a local command with arguments), version, owner, repository address (required for org-built), the tools it offers each marked **read** or **write**, the kinds of data it can reach, and a vault reference for its credential (SEC-005). Raw credentials are refused. | NEW |
+| MCP-003 | **Who sees what.** Every member of the tenant sees approved entries. People with the mcp-dashboard-admin role (and so tenant administrators) also see drafts, entries in review, rejected, deprecated and blocked ones. Another tenant never sees any of it. | NEW |
+| MCP-004 | **Agents use approved MCPs only, and only their read tools.** An agent's tool grant (ROL-003, SAF-001) can name only tools of approved entries. Tools marked write are shown but are never given to agents (PRN-005, SAF-005); a blocked, deprecated or in-review entry gives agents nothing. | NEW |
+| MCP-005 | **Who registers.** An L4 or above, or anyone with the mcp-dashboard-admin role, can register an MCP or change an entry. Registering sends it to review. | NEW |
+| MCP-006 | **Review.** A holder of the mcp-dashboard-admin role (tenant administrators included) approves or rejects, never their own submission. A rejection needs a reason. | NEW |
+| MCP-007 | **Change means review again.** A change to the address or command, the version, the tool list, the data it reaches or its credential reference sends an approved entry back to review, and agents lose it until approved again. Changing a description does not. | NEW |
+| MCP-008 | **Copyable setting.** An approved entry offers the setting a person pastes into an MCP client. It contains a vault placeholder, never a credential. | NEW |
+| MCP-009 | **Block, deprecate, restore.** A reviewer can block (with a reason) or deprecate an entry; either removes it from agents at once. Restoring sends it back to review. Every move is audited and the MCP administrators are emailed. | NEW |
+| MCP-010 | **Org-built MCPs are first class.** They show their repository, owner and version, follow the same review, and can be filtered from third-party ones. Usage (which agents use which MCP, how often, with what result) is shown on the entry once agents report it. | NEW |
+
+
 ---
 
 ## 13. Data model (consolidated)
@@ -432,7 +453,7 @@ Command: Master Dashboard; Executive Insights. Operations: Health & Log Intellig
 | DAT-031 | **Rows are matched by the identity key** (DAT-017). A row whose key exists updates that asset; a row whose key does not exist creates a *manually registered* asset, unless the uploader turns creation off. A blank cell means "leave unchanged"; the text `[clear]` empties a managed field. A file with a repeated key is refused on the repeated rows. | NEW |
 | DAT-032 | **Preview before anything changes.** Every upload is checked first and shows: rows to create, update, leave unchanged and reject; for each update the before and after values; and for each rejected row the row number, the column and a plain reason. The rejected rows can be downloaded as a file with a reason column, fixed and uploaded again. Nothing is written until the user confirms the preview. | NEW |
 | DAT-033 | **Validation uses the type's own rules.** Values are checked against field type, choices, required fields (for creates) and sensitive-field rules. Header problems (unknown column, discovered column, missing identity column) refuse the whole file. The user chooses *stop if any row is rejected* (default) or *apply the valid rows and report the rest*. | NEW |
-| DAT-034 | **Review and approval by L5.** An upload never changes data by itself. L4 or L5 can submit one; it then waits as a *pending upload* until an L5 reviews the preview (DAT-032) and approves it. The approver is a different person from the uploader (GOV-003), and an L5 who uploaded needs another L5. Only approved uploads change data. The approval is bound to the file's hash and preview: if the target assets change before approval, the preview is rebuilt and approval is asked again (DAT-022). Sensitive fields can be submitted by L5 only. A change to a field used as evidence invalidates dependent approvals (DAT-022); a protected asset is changed only by someone allowed to unlock it. | NEW |
+| DAT-034 | **Review and approval.** An upload never changes data by itself. An L4, an L5 or anyone with the data-import-admin role can submit one; it then waits as a *pending upload* until an L5 or a tenant administrator reviews the preview (DAT-032) and approves it. The approver is never the submitter (GOV-003). Only approved uploads change data. The approval is bound to the file's hash and preview: if the target assets change before approval, the preview is rebuilt and approval is asked again (DAT-022). Sensitive fields can be submitted by L5 only. A change to a field used as evidence invalidates dependent approvals (DAT-022); a protected asset is changed only by someone allowed to unlock it. | NEW |
 | DAT-035 | **Audit and undo.** One batch record stores who, when, file name and hash, counts, and per-row before and after values. Uploading the same file twice changes nothing the second time. A batch can be undone: each asset returns to its earlier values unless it was changed again since, in which case that asset is skipped and listed. | NEW |
 | DAT-036 | **Manually registered assets and discovery.** A manually registered asset is shown with its origin. When discovery later finds the same identity key, the two records merge: the source wins for discovered fields, the uploaded values stay for managed fields. A manually registered asset the source never confirms is flagged "not seen in source" after the type's reconciliation period, and never enters stale review automatically. | NEW |
 | DAT-037 | **Usability.** Download template, drag and drop, a column-mapping step when names differ slightly, preview with counts first and rows second, and a clear result screen with a link to the audit record and undo. Works with only a keyboard. | NEW |
@@ -515,6 +536,8 @@ Command: Master Dashboard; Executive Insights. Operations: Health & Log Intellig
 | ACC-028 | A bulk upload shows a preview with create, update, unchanged and rejected counts before anything is written; a column for a discovered field is refused with a reason; blank cells change nothing and `[clear]` empties a managed field; a rejected row names its row, column and reason and can be downloaded; stop-on-error and apply-valid modes both work; the same file uploaded twice changes nothing; a batch is audited and can be undone; nothing changes until an L5 other than the uploader approves the previewed upload; a changed target forces a new preview and approval; sensitive fields can be submitted by L5 only; a later discovery merges with a manually registered asset without overwriting managed values. | DAT-029 to DAT-037 |
 | ACC-029 | A change to an asset emails every L3+ member of that tenant and nobody else; a new approval request emails the initiator and every other L5; a decision emails the initiator and the decider; one email per person per event; a failing email provider does not fail the action and the failure is recorded; a replayed event sends nothing new; the message names the action, actor, time, asset and detail. | NTF-004 to NTF-009 |
 | ACC-030 | Each tenant has exactly one super administrator and any number of tenant administrators; only a tenant administrator can read or change email settings; only the super administrator adds or removes administrators or transfers the role; the super administrator cannot be removed, only replaced in one step; only members of the tenant can be made administrators; an email setting containing a secret is refused; every change is audited and emailed to all administrators; one tenant's settings and administrators are invisible to another; level L5 alone gives no administration right. | ROL-009 to ROL-011, NTF-010, NTF-011 |
+| ACC-031 | A person with L4 or above, or the mcp-dashboard-admin role, can register an MCP; a different mcp-dashboard-admin approves it; the submitter cannot; members see only approved entries; an approved MCP shows a copyable setting with a vault placeholder; a changed address, version, tools, data or credential reference sends it back to review and agents lose it; write tools are never given to agents; a blocked MCP is removed from agents at once; a secret in an entry is refused; another tenant sees nothing. | MCP-001 to MCP-010 |
+| ACC-032 | One person can hold several named roles and each opens only its own functions; a role never raises the level; tenant-admin includes the mcp and data-import roles but not agent, audit or approval-rule roles; a tenant with a single L5 can start a stale request and another L5 or a tenant administrator decides it, never the initiator; a tenant administrator cannot decide a request started by an L3 or L4. | ROL-012, ROL-013, GOV-004 |
 
 ## 18. Release approach
 
@@ -541,7 +564,7 @@ On 7 Dec 2026 the product owner asked that decisions be taken wherever needed an
 | DEC-02 | L3 versus L4, and L1 versus L2 | Keep five tiers with the matrix in Appendix F: L1 view; L2 view and request; L3 initiate and protect in own scope; L4 the same across business units and manage schedules; L5 approve and administer | Decided | Phase 1 |
 | DEC-03 | Minimum role for PR creation, merge, deployment approval | PR request: L2 and above. PR approval: the customer's repository rule. Merge: repository rule only. Deployment approval: the customer's CI/CD environment rule. OmniOps never substitutes its own role for these | Decided | Phase 6 |
 | DEC-04 | Recorded deployment approval gate | OmniOps records a human gate bound to the release artifact. It mirrors and never replaces CI/CD rules (ENG-006) | Decided | Phase 6 |
-| DEC-05 | Single-L5 tenants | GOV-004 stands: an L5-initiated request is blocked unless a second eligible L5 exists. A tenant appoints an alternate L5 (for example a security lead) at onboarding | Decided. Conflict confirmed by product owner 7 Dec | Phase 3 |
+| DEC-05 | Single-L5 tenants | A tenant may have a single L5. An L5-initiated request is decided by another L5 or a tenant administrator (GOV-004) | Decided. Changed 7 Dec on the product owner's instruction; replaces the earlier "appoint an alternate L5" rule | Phase 3 |
 | DEC-06 | Decommissioning | External human process; billing evidence imported; OmniOps never executes it | Decided | Phase 5 |
 | DEC-07 | Connector priority | Release 1: AWS, Azure, GCP, Kubernetes, GitHub and GitLab, Prometheus and Datadog, Kafka, Jira and PagerDuty, CI/CD. Release 2: log sources (Splunk and similar), cost lines beyond cloud billing, user-defined sources | Decided | Phase 2 |
 | DEC-08 | Notification channels | **Email by default** for everyone with an address, plus in-app; approval emails cannot be switched off; quiet hours and digests for informational topics only (NTF-004) | Decided. Changed 7 Dec on the product owner's instruction; replaces the earlier opt-in default | Phase 1 |
@@ -556,6 +579,7 @@ On 7 Dec 2026 the product owner asked that decisions be taken wherever needed an
 | DEC-17 | Change events for BYOC collectors | Collectors pull from a customer-side event feed or relay; no inbound webhooks to the customer network (ARC-012). Real time versus near real time is balanced adaptively from load (DAT-024 to DAT-028) | Decided. Conflict confirmed by product owner 7 Dec; balance rule added | Phase 2 |
 | DEC-18 | Bulk upload scope | Excel/CSV upload edits **managed fields only**, matches by identity key, previews first, needs L5 approval before it changes anything, is audited and undoable; discovered fields stay owned by the source (DAT-030). Creates become manually registered assets | Decided (provisional). Conflict to confirm: should a spreadsheet ever be allowed to override a discovered value? Default is no | Phase 1 |
 | DEC-19 | Tenant administration roles | One super administrator and many tenant administrators per tenant, separate from L1 to L5 (ROL-009). Email provider is a per-tenant setting with vault references only (NTF-011). Tenant settings no longer belong to L5 by level | Decided (provisional). Conflict to confirm: Appendix F gave "change tenant settings" to L4 and L5; it now needs the tenant administrator role. Schedules stay with L4 and L5 | Phase 1 |
+| DEC-20 | Roles per tenant | One level plus any number of named roles. Eight exist today (ROL-012). Six more are proposed and need confirmation: integration-admin, catalog-admin, finops-admin, governance-admin, dashboard-publisher, break-glass | Proposed. See docs/roles.md | Phase 1 |
 
 ## 20. Document governance
 
@@ -581,6 +605,7 @@ On 7 Dec 2026 the product owner asked that decisions be taken wherever needed an
 | 5.0-draft.3 | 7 Dec 2026 | Draft | Bulk upload from Excel and CSV for managed fields (DAT-029 to 037, ACC-028, DEC-18, authorization row) |
 | 5.0-draft.4 | 7 Dec 2026 | Draft | Email by default; notifications for asset changes (L3+) and approvals (initiator and approver) (NTF-004 to 009, ACC-029); DEC-08 changed |
 | 5.0-draft.5 | 7 Dec 2026 | Draft | Tenant super administrator and tenant administrators; per-tenant email settings (ROL-009 to 011, NTF-010, NTF-011, ACC-030, DEC-19) |
+| 5.0-draft.6 | 7 Dec 2026 | Draft | MCP repository (MCP-001 to 010, UX-020, ACC-031); several roles per person (ROL-012, ROL-013, ACC-032); single L5 allowed with decision by another L5 or tenant administrator (GOV-004, DEC-05 changed); DEC-20 |
 
 ## Appendix A — Proposed default schedule profile (JOB-002)
 
@@ -662,18 +687,21 @@ Y allowed. N denied server-side with a reason. Rule means the customer's own rul
 | Request a pull request (rec.request) | N | Y | Y | Y | Y | |
 | Initiate stale classification | N | N | Y | Y | Y | Own scope for L3; all business units for L4 and L5 |
 | Mark Not Stale / Protect | N | N | Y | Y | Y | Justification required |
-| Approve or reject stale classification | N | N | N | N | Y | A different L5 from the initiator |
+| Approve or reject stale classification | N | N | N | N | Y | Never the initiator. An L5's request may also be decided by a tenant administrator (GOV-004) |
 | Unlock a protected asset; revoke an approval | N | N | N | N | Y | Justification; audited |
 | Approve a pull request | Rule | Rule | Rule | Rule | Rule | Repository reviewer rule; not the requester |
 | Approve a deployment | Rule | Rule | Rule | Rule | Rule | CI/CD environment rule; not the requester |
 | Pause, resume or run agents; manual rerun | N | N | N | N | N | Needs the agent operations administrator permission (any level) |
 | Share a saved view | N | N | Y | Y | Y | |
-| Submit a bulk upload of managed fields (DAT-029 to 037) | N | N | N | Y | Y | L5 only for sensitive fields |
 | Approve a bulk upload | N | N | N | N | Y | A different L5 from the submitter |
+| Register or change an MCP | N | N | N | Y | Y | Or the mcp-dashboard-admin role at any level (MCP-005) |
+| Approve, reject, block or deprecate an MCP | Role | Role | Role | Role | Role | mcp-dashboard-admin (tenant administrators included); never the submitter (MCP-006) |
+| Submit a bulk upload | N | N | N | Y | Y | Or the data-import-admin role at any level (DAT-034) |
+| Give or remove a working role (mcp, data-import, agent, auditor, repo, deploy) | Admin | Admin | Admin | Admin | Admin | tenant-admin or above (ROL-012) |
 | Define or change data types, asset types, discovery frequency | N | N | N | N | Y | Audited |
 | Change schedules and retry policy | N | N | N | Y | Y | Audited |
 | Change tenant settings (email delivery, integrations, notification rules) | Admin | Admin | Admin | Admin | Admin | Tenant administrator or super administrator role, at any level (ROL-009) |
-| Add or remove tenant administrators; transfer the super administrator role | Super | Super | Super | Super | Super | Tenant super administrator only; audited and emailed (ROL-010, NTF-010) |
+| Give or remove administrator roles; transfer the super administrator role | Super | Super | Super | Super | Super | Tenant super administrator only; audited and emailed (ROL-010, NTF-010) |
 | Auditor read and export of audit and decisions | Role | Role | Role | Role | Role | The Auditor role (ROL-005), read-only |
 
 ## Appendix G — Test-data catalogue (ACC-025)

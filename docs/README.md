@@ -7,3 +7,4 @@
 - [Architecture decisions](adr/): ADR-0001 to 0004
 - [Prototype design notes](prototype-ui-design-notes.md)
 - [Requirement traceability](traceability.md) (generated)
+- [Roles per tenant](roles.md)
