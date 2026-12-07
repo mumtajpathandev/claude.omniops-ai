@@ -3,16 +3,16 @@
 | | |
 |---|---|
 | **Document** | OmniOps AI Master Product Requirements Document (living master) |
-| **Version** | 5.0-draft |
+| **Version** | 5.0-draft.6 |
 | **Status** | Draft for review — not yet approved |
-| **Date** | 3 December 2026 |
+| **Date** | 7 December 2026 |
 | **Owners** | TBD (product, architecture, governance) |
 | **Supersedes** | PRD v3.0 and PRD v4.0 (both retained unchanged in `docs/prd/archive/`) |
-| **Implemented by** | `docs/architecture`, `docs/hld`, `docs/lld`, `docs/agentic-operations`, `docs/technical-specifications` (each must cite the requirement IDs below) |
+| **Self-contained** | This document holds every requirement, decision, rule, table and status in full. No supporting document is needed to understand or build the product; supporting documents (architecture, design notes, reviews, ADRs, the prototype, the code) only illustrate it, and each must cite the requirement IDs below. If a supporting document and this one disagree, this one wins. |
 
 ## How to read and maintain this document
 
-- **This is the single requirement source.** v3.0 and v4.0 are historical snapshots. Nothing in them applies unless it appears here (see `docs/prd/reviews/PRD-REVIEW.md` for the carry-forward matrix).
+- **This is the single requirement source.** v3.0 and v4.0 are historical snapshots. Nothing in them applies unless it appears here (conflicts found and how they were resolved are in Appendix L).
 - **Normative words.** MUST / MUST NOT are mandatory. SHOULD is expected unless a documented reason exists. MAY is optional.
 - **Requirement IDs** are stable (`GOV-004`). IDs are never reused or renumbered. A removed requirement is marked `Withdrawn` with a reason, not deleted.
 - **Source column.** `v3` / `v4` = carried forward from that PRD (section number follows). `v3+v4` = both agree. **`NEW`** = introduced by the consolidation review; it is a proposal and needs sign-off before it is treated as baseline.
@@ -90,7 +90,7 @@ Definitions are fixed now so targets can be set later. No numeric target is clai
 
 ### 3.1 Personas
 
-Executive sponsor; platform engineering; SRE/operations; engineering manager; FinOps analyst; security/governance; service and asset owner; integration administrator; agent operations administrator; approver; auditor.
+Executive sponsor; platform engineering; SRE/operations; engineering manager; FinOps analyst; security/governance; service and asset owner; integration administrator; agent operations administrator; approver; auditor; **tenant super administrator** (one per tenant); **tenant administrator**; **MCP administrator**; **data import administrator** (roles in section 3.3).
 
 ### 3.2 Roles (stale-governance tiers)
 
@@ -117,6 +117,42 @@ Executive sponsor; platform engineering; SRE/operations; engineering manager; Fi
 | ROL-011 | Adding, removing and transferring administrators, and every change to tenant settings, are audited and emailed to all tenant administrators and the super administrator (NTF-010). A person must already be a member of the tenant to be made an administrator. Access to settings is decided server-side. | NEW |
 | ROL-012 | **One level, many roles.** Every person has exactly one level (L1 to L5) and may hold any number of **named roles**. The named roles are: tenant-super-admin, tenant-admin, mcp-dashboard-admin, data-import-admin, agent-admin, auditor, repo-reviewer, deploy-approver. A role opens only its own functions and never raises the level. Administrator roles (tenant-admin, tenant-super-admin) are given and removed by the super administrator; every other role by a tenant administrator. Each grant is audited and emailed to the administrators (NTF-010). | NEW |
 | ROL-013 | **Roles that include roles.** tenant-super-admin includes tenant-admin; tenant-admin includes mcp-dashboard-admin and data-import-admin. They do not include agent-admin, auditor, repo-reviewer or deploy-approver: agent operations, audit, and the repository and deployment rules stay separate on purpose. | NEW |
+
+### 3.3 Named roles and how many a tenant needs (NEW)
+
+Every person has **one level** (L1 to L5, section 3.2) and **any number of named roles** (ROL-012). A named role opens one area of the product. It never raises the level and never bypasses separation of duties (GOV-003) or the gates in PRN-005 and PRN-006.
+
+**Named roles that exist (8)**
+
+| Role | Holders per tenant | What it opens | Includes |
+|---|---|---|---|
+| tenant-super-admin | Exactly 1 | Gives and removes administrator roles; hands the super administrator role to another member | tenant-admin |
+| tenant-admin | Any number (recommend at least 2, so losing one person does not lock the tenant) | Tenant settings (email delivery, notification rules, integrations until a dedicated role exists); gives and removes the working roles; decides a stale request started by an L5 (GOV-004) | mcp-dashboard-admin, data-import-admin |
+| mcp-dashboard-admin | Any number | Reviews, blocks, deprecates and restores MCP servers (MCP-006, MCP-009); sees all MCP entries | |
+| data-import-admin | Any number | Submits bulk uploads (DAT-034) | |
+| agent-admin | Any number | Pauses, resumes and reruns agents and collectors (Appendix F) | |
+| auditor | Any number | Read-only access to audit and decision history (ROL-005) | |
+| repo-reviewer | Any number | Approves pull requests under the customer's repository rule (DEC-03) | |
+| deploy-approver | Any number | Approves deployments under the customer's CI/CD environment rule (DEC-03) | |
+
+Agent operations, audit, repository review and deployment approval are **deliberately not included** in tenant-admin, so an administrator cannot also approve their own code, change the audit view or run agents by default.
+
+**Named roles the product needs but that are not built yet (6, proposed, DEC-20)**
+
+| Proposed role | Why the requirements imply it | Today it falls to |
+|---|---|---|
+| integration-admin | The "integration administrator" persona: connect sources, set scopes and credential references, test connections (ROL-004, UX-014) | tenant-admin |
+| catalog-admin | Define and change data types and asset types, frequency and schema (DAT-004 to DAT-023) | L5 by level (DEC-15) |
+| finops-admin | Budgets, allocation rules, cost-line sources, savings ledger imports (FIN, UX-008) | Not built |
+| governance-admin | Protection rules, retention, access reviews, report schedules (UX-009, UX-015, ROL-007) | tenant-admin |
+| dashboard-publisher | Publish locked organisation widgets and baseline views (DSH-003) | Not built |
+| break-glass | Time-limited elevated access, justified and audited, never bypassing a gate (ROL-006) | Not built |
+
+**Counts.** Levels: 5, one per person. Named roles today: 8. Proposed: 6. **A tenant can grant 14 named roles once all are built, plus the level.** Outside the tenant and not granted by tenant administrators: platform support staff (time-boxed, tenant-approved, ARC-010) and service identities for agents and collectors (ROL-003).
+
+**Healthy minimum for a tenant.** One tenant-super-admin; at least two tenant-admin; at least one L5, ideally two (one is allowed, GOV-004); one agent-admin and one auditor, held by people other than the administrators when the customer wants strict separation.
+
+**Open points.** (1) Whether the six proposed roles are wanted or some stay inside tenant-admin. (2) "mcp-dashboard-admin" is read as the administrator of the MCP repository; if it should also administer dashboards, dashboard-publisher merges into it. (3) Whether a tenant may define its own roles from a menu of permissions; not built, because a fixed list is easier to audit.
 
 ---
 
@@ -330,6 +366,9 @@ Command: Master Dashboard; Executive Insights. Operations: Health & Log Intellig
 | UX-018 | Activity & Notifications | Agent run events, findings, approvals and digests in one permission-scoped surface | v4 §8 |
 | UX-019 | Data Catalog | Field editor with one row per field (name, type, sensitive flag) and a preview of how records will look; list of data types (built in and user-defined) in a data table; define a type from a template or from scratch; per type: fields, source, schedule, retry policy, retention, audience, run history (first run full, later incremental), open data, run now, add to dashboard | NEW |
 | UX-020 | MCP Repository | Table of MCP servers (USE-010) with origin, status, version, owner, tools (read and write marked); filters for org-built and third-party; entry detail with the tools agents may use and the ones they never get; register, edit, submit, approve, reject, block, deprecate; copyable setting | NEW |
+| UX-021 | People and roles (Admin Control Center, Roles tab) | Table of people with level, named roles and roles included through another role; change roles (give or remove) where the viewer is allowed, with the reason shown when not; hand over the super administrator role (super administrator only) | NEW |
+| UX-022 | Email delivery (Admin Control Center, Notifications tab) | Provider, sender, vault reference; edit for tenant administrators; the table of who is emailed for what (Appendix I) | NEW |
+| UX-023 | Bulk upload (Asset Inventory) | Download template; paste or choose a file; preview with create, update, no-change and rejected counts and the rows behind them; rejected rows with row, column and reason; submit for approval; list of uploads with state and Approve and Reject for eligible people | NEW |
 
 ### 12.3 Agent Operations Center
 
@@ -376,7 +415,7 @@ Command: Master Dashboard; Executive Insights. Operations: Health & Log Intellig
 |---|---|---|
 | NTF-001 | Delivery in-app, email and supported chat or webhook; severity and topic preferences; quiet hours; deduplication; escalation; daily and weekly digest subscriptions; links to scoped records. | v4 §7 |
 | NTF-002 | Delivery respects recipient authorization at send time and at open time. | v4 §7 |
-| NTF-003 | Proposed default: in-app plus optional email, with opt-in and quiet hours (DEC-08). | v4 §15 |
+| NTF-003 | Email is the default channel; approval emails cannot be switched off; asset-change emails may be set to in-app only; quiet hours and digests apply to informational email only (DEC-08, Appendix I). | v4 §15 |
 | NTF-004 | **Email is the default channel.** Every person with an email address receives notifications by email unless they choose otherwise for informational topics. Approval notifications (NTF-006) are always emailed and cannot be switched off. The in-app list always shows every notification too. | NEW |
 | NTF-005 | **Asset changes.** Any change to an asset (stale approved, protected, unlocked or revoked; a bulk upload applied or undone; an edit to a managed field) sends an email to every member at level L3 or above in that tenant who is allowed to see the asset. Members of other tenants never receive it. | NEW |
 | NTF-006 | **Approvals.** When an approval is needed (stale classification, bulk upload) an email goes to the initiator and to every eligible approver (L5, never the initiator). When it is decided, an email goes to the initiator and the person who decided. A person who qualifies for more than one reason gets one email, using the most urgent topic. | NEW |
@@ -593,6 +632,7 @@ On 7 Dec 2026 the product owner asked that decisions be taken wherever needed an
 | DOC-006 | Filenames carry the same version as the document header. |
 | DOC-007 | Prototype assets live under `prototype/` and are explicitly non-production and none of their code is reused; the production frontend is a separate application after approval. |
 | DOC-008 | Private PRDs and architecture documents MUST NOT be exposed through public hosting (for example GitHub Pages) unintentionally. |
+| DOC-009 | **This document is self-contained.** Every requirement, decision, rule, table, role, status and open question lives here in full. Supporting documents may illustrate or elaborate, but no requirement or decision may exist only in one. When a conversation or review produces a decision, it is written here in the same change that records it elsewhere. | NEW |
 
 ### Change log
 
@@ -630,11 +670,14 @@ Defaults only. Source freshness is measured and displayed independently of sched
 ## Appendix C — Repository layout
 
 ```
-docs/prd/MASTER-PRD.md          living master (this file)
-docs/prd/archive/               PRD v3.0, v4.0 PDFs, unchanged
-docs/prd/reviews/               review records
-docs/architecture, hld, lld, technical-specifications, agentic-operations, adr
-prototype/                      non-production review prototype
+docs/                           every document; docs/prd/MASTER-PRD.md is the living master (this file)
+docs/prd/archive/               PRD v3.0 and v4.0 PDFs, unchanged
+docs/prd/reviews/               review records (their content is also in Appendices L and M)
+docs/architecture, adr          architecture diagram and decision records
+apps/prototype/                 non-production clickable prototype (single HTML file, sample data)
+apps/api/                       development API
+packages/domain, catalog, collector, notify, mcp    tested core logic
+db/migrations/                  PostgreSQL schema with row-level security
 apps/web/                       created after prototype approval
 ```
 
@@ -728,3 +771,188 @@ Every scenario has a synthetic data set and an expected result. Acceptance crite
 | Restore | Restore from backup with newer evidence lost | Ledgers authoritative; unprovable pending approvals invalidated |
 | Collector out of window | BYOC collector three versions behind, then silent | Shown in Integrations with next steps |
 | Single-L5 tenant | Tenant with one L5 | L5-initiated request blocked with explanation and alert |
+
+---
+
+## Appendix H — Role and permission model in full (ROL-012, ROL-013, DEC-20)
+
+Section 3.3 lists the roles and counts. This appendix states the rules that decide who may do what.
+
+| Rule | Statement |
+|---|---|
+| One level, many roles | Exactly one of L1 to L5 per person, plus zero or more named roles. A person can be, for example, an L3 who is also mcp-dashboard-admin and data-import-admin. |
+| Roles never raise the level | Holding a role gives its functions only. Approving a stale request still needs L5, or tenant-admin for an L5's request (GOV-004). |
+| Inclusion | tenant-super-admin includes tenant-admin. tenant-admin includes mcp-dashboard-admin and data-import-admin. Nothing else includes anything. |
+| Who gives roles | tenant-super-admin gives and removes tenant-admin. tenant-admin (and so the super administrator) gives and removes mcp-dashboard-admin, data-import-admin, agent-admin, auditor, repo-reviewer and deploy-approver. The super administrator role is moved, not added. |
+| Exactly one super administrator | The role is transferred to another member of the tenant in one step; the previous holder keeps tenant-admin. A tenant never has none or two. Removing the role without a transfer is refused. |
+| Membership | A role can be given only to a member of the same tenant. A role in one tenant gives nothing in another (ARC-007). |
+| Separation of duties | A person never approves their own request in any workflow (GOV-003): stale classification, MCP review, bulk upload. A role does not change this. |
+| Seeding | A new tenant is provisioned with its super administrator and administrators. After that the stored grants decide; the identity provider's groups may feed them (ROL-002). |
+| Audit and notice | Every grant, removal and transfer is audited and emailed to all tenant administrators and the super administrator (ROL-011, NTF-010). |
+| Server-side | Every decision is made by the policy service on the server. Hiding a control in the UI is never authorization (ROL-008). |
+
+**Who decides a stale request (GOV-004)**
+
+| Request started by | May decide | May never decide |
+|---|---|---|
+| L3 or L4 | An L5 | A tenant administrator who is not L5; the initiator |
+| L5 | Another L5, or a tenant administrator (tenant-admin or tenant-super-admin at any level) | The initiator, even if they also hold an administrator role |
+
+If nobody else qualifies, the request is blocked with an explanation and an administrator alert. A tenant with a single L5 is therefore allowed, provided a tenant administrator exists.
+
+## Appendix I — Notification matrix (NTF-004 to NTF-011)
+
+Email is the default channel. A person who qualifies for several reasons for one event gets one email, with the most urgent topic (approval needed, then decision recorded, then tenant settings changed, then asset changed). People without an email address are skipped and the in-app list still shows the item. Another tenant's members are never included. A repeated event never sends twice.
+
+| Event | Who is emailed | Topic | Can be switched off |
+|---|---|---|---|
+| An asset changes: stale approved, protected, unlocked or revoked; bulk upload applied or undone; managed field edited | Every member of the tenant at L3 or above, who may see the asset | Asset changed | Informational: the person may choose in-app only |
+| A stale request is started | The initiator, and every other L5 and tenant administrator who may decide it | Approval needed | No |
+| A bulk upload is submitted | The submitter, and every L5 and tenant administrator other than the submitter | Approval needed | No |
+| An MCP is submitted | The submitter, and every MCP administrator other than the submitter | Approval needed | No |
+| A stale request, bulk upload or MCP is approved or rejected | The initiator and the person who decided | Decision recorded | No |
+| Tenant settings, email delivery, role grants, role removals or a super administrator transfer change | Every tenant administrator and the super administrator | Tenant settings changed | No |
+| An email fails to send | Recorded as failed with the error; shown to tenant administrators; retried | (Delivery record) | No |
+
+Message content (NTF-007): subject starts with the topic; body says what happened, who did it, when, on which item, the reason or detail, and links to the record. Delivery goes through the tenant's provider (NTF-011): SMTP, a cloud email service, a webhook relay, or the test outbox. Credentials are vault references only.
+
+## Appendix J — MCP repository lifecycle (MCP-001 to MCP-010)
+
+| State | Meaning | Visible to | Agents get |
+|---|---|---|---|
+| draft | Started, not submitted | MCP administrators | Nothing |
+| pending-review | Submitted, waiting for a different MCP administrator | MCP administrators | Nothing |
+| approved | Allowed | Everyone in the tenant | The read tools only |
+| rejected | Refused, with a reason | MCP administrators | Nothing |
+| deprecated | Being phased out | MCP administrators | Nothing |
+| blocked | Withdrawn at once, with a reason | MCP administrators | Nothing |
+
+| Move | From | To | Who | Reason required |
+|---|---|---|---|---|
+| Submit | draft, rejected, approved (after a reviewed change) | pending-review | L4 or above, or mcp-dashboard-admin | No |
+| Approve | pending-review | approved | mcp-dashboard-admin who is not the submitter | No |
+| Reject | pending-review | rejected | mcp-dashboard-admin who is not the submitter | Yes |
+| Block | any except blocked | blocked | mcp-dashboard-admin | Yes |
+| Deprecate | approved | deprecated | mcp-dashboard-admin | No |
+| Restore | blocked, deprecated | pending-review | mcp-dashboard-admin | No |
+
+**What a review looks at, and what sends an approved entry back to review (MCP-007):** transport; remote address or local command and arguments; the tool list with each tool's read or write mark; the kinds of data reachable; the version; the credential reference. Changing the description or owner does not.
+
+**Entry rules (MCP-002).** Name: 3 to 40 lowercase letters, digits or dashes, starting with a letter, unique in the tenant. Origin: org-built or third-party. Transport: a remote server needs an https address; a local server needs a command. Version: three numbers such as 1.2.0. Owner required. An org-built entry needs the https address of its repository. At least one tool; each marked read or write, names unique. Credential: only a vault reference of the form vault:path/name; any field that looks like a secret (password, token, key, secret, credential, bearer) is refused.
+
+**Copyable setting (MCP-008).** For a remote server: type http, the address, and an Authorization header carrying the vault placeholder. For a local server: the command, arguments, and the credential as an environment variable carrying the vault placeholder. The setting is offered only for approved entries.
+
+**Agents (MCP-004).** An agent can be granted only tools of approved entries and only those marked read. Write tools are listed so people can see them but are never given to agents (PRN-005, SAF-005). When an entry leaves approved, agents lose its tools at once.
+
+## Appendix K — Bulk upload rules (DAT-029 to DAT-037)
+
+**File.** Excel (.xlsx) or CSV, one asset type per file, at most 10,000 rows and 10 MB. Row 1 is the header; the first data row is reported as row 2, matching what the user sees in Excel. A byte-order mark, quoted cells, doubled quotes and either kind of line break are accepted.
+
+**Columns.** The identity column comes first (the identity key of the type, DAT-017). The rest are managed fields only (DAT-030). The template lists exactly these. Column names match field names ignoring case. A column that is unknown, deprecated, repeated, or belongs to a discovered field refuses the whole file with a reason; a missing identity column does too.
+
+**Cells.**
+
+| Cell | Meaning |
+|---|---|
+| Blank | Leave the value unchanged |
+| `[clear]` | Empty a managed field; refused for a required field |
+| Number, Money | Must be a number |
+| Time | Must be a date, for example 2026-12-31 |
+| Yes or no | yes, no, true, false, y, n, 1 or 0, stored as yes or no |
+| Choice | One of the field's choices, matched ignoring case, stored in the field's own spelling |
+| Text | Any text, trimmed |
+| Sensitive field | Needs L5 to submit; refused with a reason otherwise |
+
+**Rows.** Each row ends as one of: create (key not found; makes a manually registered asset, requires every required field), update (key found and at least one value differs), unchanged (key found, nothing differs), rejected (with row, column and reason). A repeated key is rejected on the repeated rows. Creation can be turned off, in which case unknown keys are rejected. Uploading the same file twice changes nothing the second time.
+
+**Modes (DAT-033).** *Stop if any row is rejected* (default): nothing can be submitted until all rows pass. *Apply the valid rows*: rejected rows are skipped and reported.
+
+**Preview (DAT-032).** Counts of create, update, unchanged and rejected; for each create and update the before and after values; for each rejected row the row number, column and reason. The rejected rows download as a file with the original columns and a Reason column.
+
+**Upload states.** pending (waiting for approval), approved (applied), rejected (nothing changed), undone (values restored; assets changed since are skipped and listed). Submit: L4, L5 or data-import-admin. Approve or reject: an L5 or a tenant administrator who is not the submitter. Approval is bound to the file hash and preview; if target assets change before approval, the preview is rebuilt and approval asked again (DAT-022, DAT-034).
+
+**After applying.** One batch record with who, when, file name and hash, counts and per-row before and after values; the asset-changed email (Appendix I); a manually registered asset shows its origin and merges with a discovered one by identity key, the source winning for discovered fields and the upload for managed fields (DAT-036).
+
+## Appendix L — Conflicts found and how they were resolved
+
+Found when v3.0 and v4.0 were consolidated, and since.
+
+| # | Conflict | Resolution | Decision |
+|---|---|---|---|
+| 1 | Deployment approval in OmniOps versus CI/CD protection rules | Deployment approval is a recorded gate only; it never replaces CI/CD rules (ENG-006) | DEC-04 |
+| 2 | Run states differ between versions and the agentic spec | One reconciled set of 14 states, including PARTIAL and SKIPPED (JOB-005) | None |
+| 3 | "Savings" used for estimates and for verified results | Split into SavingsOpportunity (estimate, L5-approved assets only) and RealizedSavingsLedgerEntry (billing-verified) (FIN-005, DAT-003) | DEC-06 |
+| 4 | Stale state model mixes decision state with evidence completeness | Five decision states plus a separate coverage attribute (section 5.2, EVD-008) | NEW |
+| 5 | An L5 may initiate and approve | An L5 never decides their own request. **Changed 7 Dec:** a single L5 is allowed; another L5 or a tenant administrator decides an L5's request (GOV-004, Appendix H) | DEC-05 |
+| 6 | Who can unlock a protected asset is undefined | L5 only (GOV-006) | DEC-01 |
+| 7 | L3 and L4 identical; L1 and L2 differ only in visibility | Kept five tiers with the matrix in Appendix F | DEC-02 |
+| 8 | No reassessment cadence for approved-stale assets | Weekly reassessment job (JOB-009) | NEW |
+| 9 | Prototype data could be mistaken for real | Persistent SAMPLE label (PRN-012) | None |
+| 10 | DEC-14: user-defined data early versus log volume needing quota and storage work | User-defined asset types in release 1; user-defined data types (logs and similar) in release 2. Confirmed by the product owner 7 Dec | DEC-14 |
+| 11 | DEC-17: event-driven discovery versus outbound-only BYOC collectors | Collectors pull from a customer-side event feed or relay; balance of real time and near real time is adaptive (DAT-024 to DAT-028). Confirmed 7 Dec | DEC-17 |
+| 12 | Dual read for schema changes (30 days) versus short log retention | Dual read lasts the shorter of 30 days and the type's retention (DAT-018) | None |
+| 13 | "Change tenant settings" given to L4 and L5 by level | Now needs the tenant administrator role at any level; schedules stay with L4 and L5 (ROL-009, DEC-19) | DEC-19 |
+| 14 | Notifications opt-in (earlier default) | Email by default; approval emails cannot be switched off (NTF-004, DEC-08) | DEC-08 |
+
+**Gaps closed during consolidation.** Approvals bind to exact payload and evidence hashes and expire; "unknown is not negative"; freshness measured from the source timestamp, not the schedule; accessibility criteria and measurable usability targets; agent identities that do not inherit a user's permissions.
+
+**Traceability.** The requirement IDs are checked by script on every change: all IDs unique, none cited in code or tests without a definition here. A formal per-requirement matrix from the archived v3 and v4 PDFs and a line-by-line omissions list have not been produced; treat that as an open item before sign-off (finding QA-3). Content that existed only in v3 (dashboards, notifications, charts) is kept in section 12.
+
+## Appendix M — Review findings and their status
+
+Multi-role review (UI/UX, solution architect, DevOps, development lead, QA), 7 Dec 2026. Findings about the prototype describe the prototype only; it is non-production (DOC-007).
+
+| ID | Sev | Finding | Status |
+|---|---|---|---|
+| UX-R1 | Med | Sort-arrow glyph under the minimum text size (NFR-008) | Fixed |
+| UX-R2 | Med | Row links and stacked health bar below the 24px minimum target | Fixed |
+| UX-R3 | Low | Charts reused one hatch pattern ID | Fixed |
+| UX-R4 | Med | Header plus a filter box under every column pushes the first row to the fold; collapse filters behind a toggle | Open |
+| UX-R5 | Med | Long Source values make the catalog table uneven; truncate with a tooltip | Fixed |
+| UX-R6 | Med | The Define a data type dialog is one long scroll; split into steps | Open |
+| UX-R7 | Low | Fonts load from Google Fonts; production should self-host | Open |
+| UX-R8 | Low | The prototype loses state on reload; persist with a Reset demo action | Open |
+| UX-R9 | Low | Long left navigation; collapsible groups and promoted workspaces | Open |
+| UX-R10 | Med | Keep as named design rules: answer-first headlines, unknown drawn as hatching, disabled actions that say why, tables becoming cards on mobile | Open |
+| ARCH-1 | High | Where user-defined records live | Partly addressed: one catalog (ARC-008, DAT-011 to DAT-014, DEC-16); engine per kind still to confirm |
+| ARCH-2 | High | Tenancy isolation | Decided: multi-tenant (ARC-007, ARC-009 to ARC-011, DEC-11); dedicated-tier scope open |
+| ARCH-3 | Med | Schema versioning without compatibility rules | Addressed (DAT-017 to DAT-021, ACC-023) |
+| ARCH-4 | Med | Watermark and run facts | Addressed (JOB-026 to JOB-028, Appendix E, ACC-024) |
+| ARCH-5 | Med | Evidence invalidation beyond reruns | Addressed (DAT-022, DAT-020) |
+| ARCH-6 | Med | Log sources missing from connector priority | Addressed (DEC-07: release 2) |
+| ARCH-7 | Low | Catalog missing from the six planes | Addressed (ARC-008) |
+| OPS-1 | High | Alerting after repeated failure | Addressed (JOB-029) |
+| OPS-2 | High | Backpressure and read-rate caps for logs | Partly addressed (DAT-015, DAT-016, ARC-009, Appendix D); per-source caps and auto-pause open |
+| OPS-3 | Med | Full versus incremental run concurrency | Addressed (JOB-030) |
+| OPS-4 | Med | BYOC collector heartbeat and version window | Addressed (ARC-012) |
+| OPS-5 | Med | Restore order | Addressed (NFR-009) |
+| OPS-6 | Low | Definitions as code | Addressed (DAT-023) |
+| DEV-1 | High | Open decisions block build | Addressed: DEC-01 to DEC-20 decided or proposed; conflicts flagged and confirmed |
+| DEV-2 | High | No authorization matrix | Addressed (Appendix F, Appendix H) |
+| DEV-3 | Med | Prototype code is not a base | Addressed (DOC-007) |
+| DEV-4 | Med | Field editor specification | Addressed (UX-019) |
+| DEV-5 | Med | Phase mapping for the catalog | Addressed (DEC-14) |
+| DEV-6 | Low | Requirements tagged NEW need sign-off | Open (DOC-005) |
+| QA-1 | High | ACC criteria lack measurable thresholds | Partly addressed (ACC-025); per-criterion table still to write |
+| QA-2 | High | No test data for catalog and retry features | Addressed (Appendix G) |
+| QA-3 | Med | No v3/v4 to Master matrix or omissions list | Open |
+| QA-4 | Med | Prototype checks exist only as local scripts | Open |
+| QA-5 | Med | Accessibility checked by script only; manual keyboard and screen reader pass needed (NFR-004) | Open |
+| QA-6 | Low | Table filter gives no matching hint | Open |
+
+DEC-10 values (scale, SLOs, retention, RPO, RTO) are assumptions to validate with design partners.
+
+## Appendix N — Build status (7 December 2026)
+
+Facts about what exists, so this document needs no other to say where the work stands.
+
+| Area | State |
+|---|---|
+| Prototype | Single-file clickable prototype with sample data in memory, 20 workspaces including MCP repository, people and roles, email delivery settings, and bulk upload with approval. Non-production |
+| Core logic | Tested packages: domain (authorization, stale governance, approvals, savings), catalog (types, schema changes, frequency guidance, freshness, bulk upload planning), collector (incremental runs, retries, rate limits, leases, failure tracking), notify (who is emailed, delivery, per-tenant email settings), mcp (entries, lifecycle, agent tool rules) |
+| API | Development API: types and schema changes, runs, stale governance, audit, notifications, tenant roles and email settings, MCP repository. Development-only login by header; production uses single sign-on |
+| Tests | About 134 automated tests; every line covered and about 99% of branches; run on every push |
+| Data | SQLite for development. The PostgreSQL schema with row-level security is written and applied in the build pipeline; the API does not use it yet. Collected records and watermarks are held in memory |
+| Not built | Web application; real connectors; email sending through SMTP or a cloud provider (webhook relay and test outbox work); bulk upload API and .xlsx reading (planning logic and prototype done); in-app notification list, quiet hours, digests; the six proposed roles |
+| Technology | TypeScript for backend and API, chosen over the FastAPI candidate named in ARC-004; to be confirmed by the product owner |
+| Hosting | The prototype is published on GitHub Pages; no API is deployed |

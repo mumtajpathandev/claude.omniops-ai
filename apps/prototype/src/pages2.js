@@ -256,7 +256,7 @@ pages.admin=()=>{
   if(tab==='retention')body=tbl({label:'Retention',cols:[{h:'Data'},{h:'Kept for'},{h:'Who can change it'}],rows:[['Audit events','400 days','Administrators, never shortened by ordinary users'],['Evidence excerpts','180 days','Administrators'],['Agent run logs','90 days','Administrators'],['Model prompts and outputs','30 days','Administrators'],['Raw telemetry','14 days','Administrators']].map(r=>({cells:r.map(esc)}))});
   return head({crumb:'Platform / Admin control center',answer:'Roles, schedules and limits for this workspace.',sub:`You are viewing as ${me().name} (${me().role}). ${adm.ok?'You can change tenant settings.':'Settings are read-only for your role.'}`})+`<div class="tabs" role="tablist" aria-label="Admin">${tabs}</div><section class="panel">${body}</section>`;
 };
-const PREFS={inapp:true,email:false,quiet:true};
+const PREFS={inapp:true,email:true,quiet:true};
 
 /* ---------- platform operations ---------- */
 const QD=walk(51,24,1200,260,700,1900);

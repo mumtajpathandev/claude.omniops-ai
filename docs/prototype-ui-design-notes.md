@@ -22,6 +22,14 @@ Command palette (Ctrl or Cmd K, or `/`), hash routing, dialogs and drawers with 
 ## Deliberately avoided
 Identical card grids for everything, color-only status, dual-axis charts, tracked all-caps labels, fake precision, and fake "AI confidence" without evidence.
 
+## Screens added 7 December 2026
+- **MCP repository**: table of allowed and org-built MCPs with status, origin and tools; a drawer shows read and write tools, the copyable setting with a vault placeholder, and submit, approve, reject and block actions. The submitter cannot approve their own entry; disabled buttons say why.
+- **People and roles** (Admin): a person holds one level plus any number of named roles; super administrator is transferred, not added.
+- **Email delivery** (Admin): provider, sender and vault reference; secrets are refused.
+- **Bulk upload** (Inventory): download a template, upload, see a preview of creates, updates, unchanged and rejected rows, then submit for approval by someone else; past uploads are listed.
+- **Single L5**: approving an L5's request is allowed for another L5 or a tenant administrator; the Approve button explains who can act.
+- Email notifications default to on.
+
 ## Known limits
 No dark mode. Fonts load from Google Fonts (falls back offline). Sample data only. Not a production build.
 

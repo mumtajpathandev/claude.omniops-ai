@@ -10,16 +10,30 @@ const BUDGET_TOTAL=Object.values(BUDGET).reduce((a,b)=>a+b,0);
 const REALIZED={monthly:18400,source:'Cloud billing export, Oct–Nov 2026 (imported)',window:'Two billing cycles after decommissioning'};
 
 const USERS=[
- {id:'aisha',name:'Aisha Khan',role:'L1',title:'Service owner, Checkout'},
- {id:'ben',name:'Ben Ortiz',role:'L2',title:'SRE, Payments'},
- {id:'chen',name:'Chen Wu',role:'L3',title:'Platform engineer',repo:true},
- {id:'dara',name:'Dara Mensah',role:'L4',title:'Engineering manager',repo:true,deploy:true,agentAdmin:true},
- {id:'elena',name:'Elena Rossi',role:'L5',title:'Head of governance',agentAdmin:true},
- {id:'farid',name:'Farid Haddad',role:'L5',title:'Technology risk',deploy:true}
+ {id:'aisha',name:'Aisha Khan',role:'L1',title:'Service owner, Checkout',roles:[]},
+ {id:'ben',name:'Ben Ortiz',role:'L2',title:'SRE, Payments',roles:['mcp-dashboard-admin']},
+ {id:'chen',name:'Chen Wu',role:'L3',title:'Platform engineer',repo:true,roles:['data-import-admin']},
+ {id:'dara',name:'Dara Mensah',role:'L4',title:'Engineering manager',repo:true,deploy:true,agentAdmin:true,roles:['tenant-admin']},
+ {id:'elena',name:'Elena Rossi',role:'L5',title:'Head of governance',agentAdmin:true,roles:['tenant-super-admin']},
+ {id:'farid',name:'Farid Haddad',role:'L5',title:'Technology risk',deploy:true,roles:['tenant-admin','auditor']}
 ];
 const U=id=>USERS.find(u=>u.id===id)||{id,name:id,role:''};
 const uname=id=>{const u=U(id);return u.role?`${u.name} (${u.role})`:u.name};
 const RANK={L1:1,L2:2,L3:3,L4:4,L5:5};
+/* Named roles (ROL-012, ROL-013): a person has one level and any number of these. A role never raises the level. */
+const ROLE_INFO={
+ 'tenant-super-admin':['Tenant super administrator','Exactly one per tenant. Gives and removes administrator roles and can hand the role to someone else.'],
+ 'tenant-admin':['Tenant administrator','Changes tenant settings such as email delivery. Gives the working roles. Includes MCP and data import administration.'],
+ 'mcp-dashboard-admin':['MCP administrator','Reviews, blocks and deprecates MCP servers.'],
+ 'data-import-admin':['Data import administrator','Submits bulk uploads from Excel or CSV.'],
+ 'agent-admin':['Agent operations administrator','Pauses, resumes and reruns agents and collectors.'],
+ 'auditor':['Auditor','Reads audit and decision history. Cannot change anything.'],
+ 'repo-reviewer':['Repository reviewer','Approves pull requests under the repository rule.'],
+ 'deploy-approver':['Deployment approver','Approves deployments under the CI/CD rule.']
+};
+const ROLE_IMPLIES={'tenant-super-admin':['tenant-admin'],'tenant-admin':['mcp-dashboard-admin','data-import-admin']};
+function rolesOf(u){const all=new Set(u.roles||[]);for(let i=0;i<2;i++)[...all].forEach(r=>(ROLE_IMPLIES[r]||[]).forEach(x=>all.add(x)));return all}
+const hasR=(u,r)=>rolesOf(u).has(r);
 
 const SOURCES=[
  {id:'aws',name:'AWS Organization',cat:'Cloud',last:'2 min ago',next:'in 58 min',obs:'2 min ago',cov:96,status:'ok',note:'',quota:41},

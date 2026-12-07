@@ -5,7 +5,7 @@ const NAV=[
  ['Operations',[['inventory','Asset inventory','box'],['topology','Asset topology','network'],['health','Health and logs','pulse'],['monitoring','Monitoring','monitor']]],
  ['Intelligence',[['finops','FinOps and cost','coins'],['ai-review','AI engineering review','spark'],['security','Security and governance','shield']]],
  ['Governance',[['stale','Stale assets','clock'],['approvals','Approval Centre','checkc'],['progress','Progress','trend'],['reports','Reports','file']]],
- ['Platform',[['agents','Agent Operations Center','bot'],['catalog','Data catalog','layers'],['integrations','Integrations','plug'],['platform','Platform operations','server'],['admin','Admin control center','gear']]]
+ ['Platform',[['agents','Agent Operations Center','bot'],['catalog','Data catalog','layers'],['mcp','MCP repository','plug'],['integrations','Integrations','plug'],['platform','Platform operations','server'],['admin','Admin control center','gear']]]
 ];
 const TITLES=Object.fromEntries(NAV.flatMap(g=>g[1]).map(([id,l,i])=>[id,{l,i}]));TITLES.dataset={l:'Data set',i:'box'};
 
@@ -344,6 +344,7 @@ function seed(){
   a('System','Source paused','Splunk logs','Access token expired','Dec 3, 05:12');
 }
 function boot(){
+  Object.assign(A,A3);
   $('#app').innerHTML=`<a class="skip" href="#main-in" data-act="skipmain">Skip to content</a><div class="shell"><div id="nav" class="nav" aria-label="Primary"></div><div class="main"><header id="top" class="top"></header><main id="main" class="page"><div id="main-in"></div></main></div><aside id="rail" class="rail" aria-label="Decisions for you"></aside></div>`;
   seed();selectView(VIEWS.def);
   let h='';try{h=location.hash.slice(1)}catch(x){}if(pages[h])S.page=h;

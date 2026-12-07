@@ -10,10 +10,12 @@ function can(action,ctx={}){
   const u=me(),r=RANK[u.role]||0;
   switch(action){
     case 'stale.initiate':case 'stale.protect':return r>=3?ok():no(`Needs L3 or above. You are ${u.role}.`);
-    case 'stale.approve':case 'stale.reject':
-      if(r<5)return no(`Only an L5 can decide stale requests. You are ${u.role}.`);
-      if(ctx.c&&ctx.c.initiator===u.id)return no('You started this request, so a different L5 must decide it.');
-      return ok();
+    case 'stale.approve':case 'stale.reject':{
+      /* A single L5 is allowed. An L5 decides any request; a tenant administrator can decide a request an L5 started (GOV-004). */
+      const byL5Request=ctx.c&&(U(ctx.c.initiator).role==='L5');
+      if(r<5&&!(hasR(u,'tenant-admin')&&byL5Request))return no(`Only an L5 can decide stale requests, or a tenant administrator for a request an L5 started. You are ${u.role}.`);
+      if(ctx.c&&ctx.c.initiator===u.id)return no('You started this request, so someone else must decide it: another L5 or a tenant administrator.');
+      return ok();}
     case 'stale.withdraw':return ctx.c&&ctx.c.initiator===u.id?ok():no('Only the person who started the request can withdraw it.');
     case 'stale.unlock':return r>=5?ok():no(`Only an L5 can unlock a protected asset (proposed rule, decision DEC-01). You are ${u.role}.`);
     case 'stale.revoke':return r>=5?ok():no(`Only an L5 can revoke an approval. You are ${u.role}.`);
@@ -27,7 +29,20 @@ function can(action,ctx={}){
     case 'view.share':return r>=3?ok():no(`Sharing a view needs L3 or above. You are ${u.role}.`);
     case 'rec.request':return r>=2?ok():no(`Requesting a pull request needs L2 or above. You are ${u.role}.`);
     case 'data.define':return r>=5?ok():no(`Defining data types needs an administrator (L5). You are ${u.role}.`);
-    case 'admin.edit':return r>=5?ok():no(`Changing tenant settings needs an administrator (L5). You are ${u.role}.`);
+    case 'admin.edit':case 'tenant.config':return hasR(u,'tenant-admin')?ok():no('Changing tenant settings needs the tenant administrator role. A level alone is not enough.');
+    case 'roles.grant':{const admin=ctx.role==='tenant-admin'||ctx.role==='tenant-super-admin';
+      if(admin)return hasR(u,'tenant-super-admin')?ok():no('Only the tenant super administrator can give or remove administrator roles.');
+      return hasR(u,'tenant-admin')?ok():no('Giving a role needs the tenant administrator role.')}
+    case 'mcp.submit':return r>=4||hasR(u,'mcp-dashboard-admin')?ok():no(`Registering an MCP needs L4 or above, or the MCP administrator role. You are ${u.role}.`);
+    case 'mcp.review':
+      if(!hasR(u,'mcp-dashboard-admin'))return no('Reviewing an MCP needs the MCP administrator role.');
+      if(ctx.m&&ctx.m.by===u.id)return no('You submitted this MCP, so a different administrator must review it.');
+      return ok();
+    case 'import.submit':return r>=4||hasR(u,'data-import-admin')?ok():no(`Submitting a bulk upload needs L4 or above, or the data import administrator role. You are ${u.role}.`);
+    case 'import.approve':
+      if(!(r>=5||hasR(u,'tenant-admin')))return no('Approving a bulk upload needs an L5 or a tenant administrator.');
+      if(ctx.i&&ctx.i.by===u.id)return no('You submitted this upload, so someone else must approve it.');
+      return ok();
     default:return ok();
   }
 }
