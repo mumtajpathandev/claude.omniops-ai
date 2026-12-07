@@ -12,6 +12,7 @@ jobs:
         with:
           node-version: 22
       - run: npm install --global typescript pnpm@10
+      - run: pnpm install
       - run: pnpm run ci
   postgres-migration:
     runs-on: ubuntu-latest

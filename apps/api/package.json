@@ -1,1 +1,11 @@
-{ "name": "@omniops/api", "version": "0.1.0", "private": true, "type": "module" }
+{
+  "name": "@omniops/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@omniops/catalog": "workspace:*",
+    "@omniops/collector": "workspace:*",
+    "@omniops/domain": "workspace:*"
+  }
+}

@@ -1,0 +1,27 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .: {}
+
+  apps/api:
+    dependencies:
+      '@omniops/catalog':
+        specifier: workspace:*
+        version: link:../../packages/catalog
+      '@omniops/collector':
+        specifier: workspace:*
+        version: link:../../packages/collector
+      '@omniops/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+
+  packages/catalog: {}
+
+  packages/collector: {}
+
+  packages/domain: {}
