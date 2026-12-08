@@ -43,6 +43,11 @@ function can(action,ctx={}){
       if(!(r>=5||hasR(u,'tenant-admin')))return no('Approving a bulk upload needs an L5 or a tenant administrator.');
       if(ctx.i&&ctx.i.by===u.id)return no('You submitted this upload, so someone else must approve it.');
       return ok();
+    case 'program.delegate':return r>=4||hasR(u,'tenant-admin')?ok():no(`Handing out cost-saving work or a compliance gap needs L4 or above, or a tenant administrator. You are ${u.role}.`);
+    case 'program.confirm':
+      if(r<5)return no(`Confirming a verified saving needs an L5. You are ${u.role}.`);
+      if(ctx.i&&ctx.i.ownerId===u.id)return no('You own this initiative, so someone else must confirm its saving.');
+      return ok();
     default:return ok();
   }
 }

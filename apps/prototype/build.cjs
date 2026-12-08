@@ -3,7 +3,7 @@
    Usage: node apps/prototype/build.cjs   (no dependencies) */
 const fs = require('fs'), path = require('path');
 const src = f => fs.readFileSync(path.join(__dirname, 'src', f), 'utf8');
-const js = ['core', 'data', 'logic', 'pages1', 'pages2', 'pages3', 'app'].map(f => `/* ===== ${f}.js ===== */\n` + src(f + '.js').replace(/^'use strict';\s*/, '')).join('\n');
+const js = ['core', 'data', 'logic', 'pages1', 'pages2', 'pages3', 'pages4', 'app'].map(f => `/* ===== ${f}.js ===== */\n` + src(f + '.js').replace(/^'use strict';\s*/, '')).join('\n');
 const html = `<!doctype html>
 <html lang="en">
 <head>

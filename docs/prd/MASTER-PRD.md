@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Document** | OmniOps AI Master Product Requirements Document (living master) |
-| **Version** | 5.0-draft.7 |
+| **Version** | 5.0-draft.8 |
 | **Status** | Draft for review — not yet approved |
 | **Date** | 7 December 2026 |
 | **Owners** | TBD (product, architecture, governance) |
@@ -83,6 +83,26 @@ Definitions are fixed now so targets can be set later. No numeric target is clai
 | PRN-013 | **Potential and realized savings are distinct** measures with distinct records. | v3+v4 |
 | PRN-014 | **No autonomy claim without proof.** A capability is called autonomous only if its allowed actions, credentials, approvals, expiry, audit, idempotency and recovery behavior are documented and tested. | v3 §17 |
 | PRN-015 | **Asset state and governance classification are separate concepts.** A stale label is not a lifecycle state. | v3 App. A |
+
+### 2.1 Terms used in this document
+
+| Term | Meaning |
+|---|---|
+| Service tier (criticality tier) | A grade from Tier 0 to Tier 3 for how much the business depends on a system. **Tier 0**: if it is down, the business stops. **Tier 1**: major customer or revenue impact. **Tier 2**: an important internal or supporting service. **Tier 3**: low impact. Each tier has its own standard (TIR-002). |
+| Standard (internal standard) | The checklist a system must meet for its tier. Meeting it is what this document calls tier compliance. |
+| External framework | A published set of controls checked by auditors, for example SOC 2, ISO 27001, PCI DSS, HIPAA or the CIS benchmarks. Planned for a later release (FUT-013). |
+| SLO | Service level objective: a target for how well a system should work, for example 99.95% available over 30 days. |
+| Error budget | How much failure the SLO still allows. A system that has used all of it has "burned" its budget. |
+| RTO | Recovery time objective: how fast a system must be working again after a failure. |
+| RPO | Recovery point objective: how much recent data a system may lose. |
+| Runbook | Written steps for operating and recovering a system, kept current and reviewed on a schedule. |
+| Production-readiness checklist | The list of proof a system needs before and while it runs in production: owner, monitoring, on-call, runbook, recovery and restore tests, patching, security review. The tier standard is this checklist with limits per tier. |
+| Disaster recovery (DR) test | A rehearsal that the system can be brought back within its RTO and RPO. |
+| Restore test | A rehearsal that a backup can actually be restored. |
+| Initiative | A piece of work that reduces cost, handed to an owner with a target, a due date and a status (PRG-001). |
+| Realized (verified) saving | A reduction confirmed in the billing data after the work is done (FIN-003). |
+| MTTR | Mean time to recover from an incident. |
+| DORA measures | Deployment frequency, lead time, change failure rate and recovery time: the standard measures of delivery health. |
 
 ---
 
@@ -226,6 +246,66 @@ Coverage (`COMPLETE` / `PARTIAL` / `UNKNOWN`) is a separate attribute and never 
 
 ---
 
+## 6A. Service tiers, standards and the cost-reduction program (NEW, user-directed)
+
+**Why.** The portal is a one-stop view for executives and senior management of infrastructure cost, operations and risk, and a way to act on it: hand work out, track it, and see how teams are helping reduce cost and keep systems within standard. Two tracks make up the first release: the cost-reduction program and tier compliance with runbooks. Everything else executives asked for is recorded as future work in section 6B.
+
+### 6A.1 Service tiers and compliance
+
+| ID | Requirement | Src |
+|---|---|---|
+| TIR-001 | **Every system has a tier from 0 to 3.** The tier is taken from the asset's Criticality (Critical is Tier 0, High is Tier 1, Medium is Tier 2, Low is Tier 3, DEC-26) and every number can be shown by tier. A tier is changed only by an L4 or above, with a reason, and the change is audited. A system with no criticality is shown as untiered and counts against ownership coverage. | NEW |
+| TIR-002 | **Each tier has a standard.** A system meets its standard only when every criterion for its tier passes. The default standard: **Tier 0**: owner, monitoring, on-call, runbook reviewed within 90 days, availability target met, disaster recovery tested within 180 days and recovery time met, backup restore tested within 90 days, no critical fixes overdue, security review within 365 days. **Tier 1**: owner, monitoring, on-call, runbook within 180 days, availability target met, disaster recovery within 365 days, restore test within 180 days, no critical fixes overdue. **Tier 2**: owner, monitoring, runbook within 365 days, restore test within 365 days. **Tier 3**: owner, monitoring. | NEW |
+| TIR-003 | **Unknown is not a pass** (PRN-002). A criterion with no evidence is shown as unknown and the system does not meet the standard. A disaster recovery test that was recent but missed its recovery time fails. | NEW |
+| TIR-004 | **Scorecard per system.** For each system: its tier, owner, team, every criterion for the tier with pass, fail or unknown and the evidence behind it (date, measured value, limit), and who is fixing each gap. | NEW |
+| TIR-005 | **Roll-up by tier.** For each tier: number of systems, how many meet the standard, the percentage, how many fail and how many are only unproven, and how many systems fail each criterion. Selecting a tier or a criterion lists the systems. Executives see Tier 0 first. | NEW |
+| TIR-006 | **Hand a gap to someone.** A person at L4 or above, or a tenant administrator, can give any failing or unknown criterion to an owner with a due date. It appears in Progress and Follow-ups, the owner is emailed, and the system's scorecard shows who is fixing it and by when. | NEW |
+| TIR-007 | **Runbooks.** Each system links to its runbook (an address), names its owner and shows when it was last reviewed. OmniOps keeps the link and the review date, not the runbook itself, in the first release. Runbook coverage by tier shows how many systems have a runbook and how many are within the review limit. | NEW |
+| TIR-008 | **Standards are configurable.** A tenant administrator can change a tier's limits (the days, and which criteria apply). The change shows how many systems would pass or fail before it is saved, is audited, and does not rewrite history: past scorecards keep the standard they were measured against. | NEW |
+| TIR-009 | **Trend.** Compliance percentage per tier is kept each month so progress is visible month on month. | NEW |
+| TIR-010 | The criterion model (an id, a limit, evidence, a result) is the same one external frameworks will use later, so that mapping a framework to criteria needs no redesign (FUT-013). | NEW |
+
+### 6A.2 Cost-reduction program
+
+| ID | Requirement | Src |
+|---|---|---|
+| PRG-001 | **An initiative** records: title, kind (stale assets, rightsizing, commitments, other), team, the systems or assets it concerns, target monthly saving, owner, due date, status, and once verified, the measured monthly saving and the billing source. | NEW |
+| PRG-002 | **Hand it out.** An L4 or above, or a tenant administrator, gives an initiative an owner and a due date. The owner is emailed. An initiative without an owner stays proposed. | NEW |
+| PRG-003 | **Track it.** Status moves proposed, assigned, in progress, delivered, verified. It can be cancelled with a reason, or sent back from delivered to in progress. Each move is recorded with who and when. Overdue means past its due date and not verified. | NEW |
+| PRG-004 | **Verify against billing.** A saving counts as realized only when an L5 other than the owner confirms it, naming the billing report and entering the measured monthly saving (FIN-003, PRN-013). An owner can never confirm their own saving. | NEW |
+| PRG-005 | **Roll-up.** Target (what is promised, cancelled work excluded) and verified (what billing confirmed) are shown side by side, with initiatives in flight, proposed and overdue, by team. They are never added to potential savings (PRN-013). | NEW |
+| PRG-006 | **Where initiatives come from.** From approved stale assets (GOV), from recommendations and cost anomalies, or entered by hand. A source and the asset or system it concerns are kept. | NEW |
+| PRG-007 | **Email.** Assignment, becoming overdue, delivery and verification email the owner and the person who handed it out (NTF-006 applies: one email per person per event). | NEW |
+| PRG-008 | **Teams.** A team view shows target, verified saving, initiatives open and overdue, and on-time share, so leaders can see who is helping and who is stuck. It states facts and never ranks people. | NEW |
+
+### 6A.3 Executive scorecard
+
+| ID | Requirement | Src |
+|---|---|---|
+| EXE-001 | **One page for executives.** It opens on the answer: spend against budget, verified saving against the program target, Tier 0 and Tier 1 compliance, the biggest gaps, initiatives overdue, and runbook coverage. Every figure shows its freshness and opens its detail. | NEW |
+| EXE-002 | **Act from the page.** From the scorecard a person can open an initiative or a gap and hand it out, within their permissions. Nothing on it is read-only decoration. | NEW |
+| EXE-003 | **Export.** The scorecard exports as a file for a monthly review. A formatted board pack is future work (FUT-011). | NEW |
+
+## 6B. Planned for future releases (not in release 1)
+
+Recorded on 8 Dec 2026 from the product owner's review of what executives need. Each becomes requirements with IDs when it is scheduled. Release 1 contains section 6A only.
+
+| ID | Future item | What it adds |
+|---|---|---|
+| FUT-001 | **Reliability** | Incidents by tier, time to recover, SLO breaches, and which Tier 0 systems burned their error budget |
+| FUT-002 | **Disaster recovery readiness** | When each Tier 0 and Tier 1 system last passed a recovery test and whether it met RTO and RPO, as its own view (release 1 shows only the pass or fail criterion) |
+| FUT-003 | **Security and patch posture** | Open critical vulnerabilities by tier and how many are past their fix deadline |
+| FUT-004 | **End of life and tech debt** | Systems on unsupported versions, with dates |
+| FUT-005 | **Unit economics** | Cost per customer, per transaction or per team, with trend against budget and forecast |
+| FUT-006 | **Commitment coverage** | How much of the cloud bill is covered by reserved or committed pricing, and what is wasted |
+| FUT-007 | **Ownership and tagging** | How much spend has no owner |
+| FUT-008 | **AI and model spend** | Tracking of model and AI service cost |
+| FUT-009 | **Vendor and contract renewals** | Upcoming dates and overlapping tools |
+| FUT-010 | **Change health** | Deployment frequency, lead time, failure rate and recovery time (the DORA measures) |
+| FUT-011 | **Risk register and board pack** | The top risks with owners, and a board-ready monthly pack exportable in one click |
+| FUT-012 | **Trends and team views over time** | Month-on-month trends and team leaderboards of who is helping and who is stuck (release 1 has the current team view, PRG-008) |
+| FUT-013 | **External frameworks** | Map controls of a named framework (SOC 2, ISO 27001, PCI DSS, HIPAA, CIS benchmarks) to criteria, show failing controls by system and owner (TIR-010). Which framework comes first is open (DEC-28) |
+
 ## 7. AI engineering review and recommendations
 
 | ID | Requirement | Src |
@@ -335,7 +415,7 @@ Coverage (`COMPLETE` / `PARTIAL` / `UNKNOWN`) is a separate attribute and never 
 
 ### 12.1 Workspaces
 
-Command: Master Dashboard; Executive Insights. Operations: Health & Log Intelligence; Monitoring & Incidents; Asset Inventory; Asset Topology. Intelligence: AI Engineering Review; FinOps & Cost Intelligence; Security & Governance. Governance: Stale Asset Management; **Bulk Uploads**; Approval Centre; Progress & Follow-ups; Reports & Insights. Platform: Data Catalog; **MCP Repository**; Integration Marketplace; Admin Control Center; Platform Operations; **Agent Operations Center** (v4 §7). Plus a unified **Activity & Notifications** surface (v4 §8).
+Command: **Executive Scorecard**; Master Dashboard; Executive Insights. Operations: Health & Log Intelligence; Monitoring & Incidents; Asset Inventory; Asset Topology. Intelligence: AI Engineering Review; FinOps & Cost Intelligence; Security & Governance. Governance: Stale Asset Management; **Cost Program**; **Tier Compliance**; **Bulk Uploads**; Approval Centre; Progress & Follow-ups; Reports & Insights. Platform: Data Catalog; **MCP Repository**; Integration Marketplace; Admin Control Center; Platform Operations; **Agent Operations Center** (v4 §7). Plus a unified **Activity & Notifications** surface (v4 §8).
 
 ### 12.2 Minimum content per workspace
 
@@ -362,6 +442,9 @@ Command: Master Dashboard; Executive Insights. Operations: Health & Log Intellig
 | UX-019 | Data Catalog | Field editor with one row per field (name, type, sensitive flag) and a preview of how records will look; list of data types (built in and user-defined) in a data table; define a type from a template or from scratch; per type: fields, source, schedule, retry policy, retention, audience, run history (first run full, later incremental), open data, run now, add to dashboard | NEW |
 | UX-020 | MCP Repository | Table of MCP servers (USE-010) with origin, status, version, owner, tools (read and write marked); filters for org-built and third-party; entry detail with the tools agents may use and the ones they never get; register, edit, submit, approve, reject, block, deprecate; copyable setting | NEW |
 | UX-024 | Bulk Uploads | A workspace for bulk upload with the whole approval flow in view. The heading says how many uploads wait and how many wait for the signed-in person. A "how it works" strip shows the steps: download the template, upload and check, submit, approved by someone else, applied with undo. **New upload** is a three-step guided dialog: choose a file (or paste rows), check the preview with the choice of stopping or applying only valid rows and of allowing new assets, then submit. The list shows every upload with its state; opening one shows a progress strip, a plain statement of what happens next, Approve and Reject (disabled with the reason for the submitter and for anyone below L5 who is not a tenant administrator), Undo after applying, the preview that was reviewed, and the evidence (DAT-038). Refused submissions appear in the list too. The navigation shows a count of uploads waiting for the signed-in person. | NEW (user-directed) |
+| UX-025 | Executive Scorecard | The page in EXE-001 to EXE-003, first in the Command group: the answer in the heading, then tiles for budget, verified saving against target, Tier 0 and Tier 1 compliance, overdue initiatives and runbook coverage; a tier table; the biggest gaps; teams; each opening its detail | NEW |
+| UX-026 | Cost Program | The program of PRG-001 to PRG-008: heading with verified against target, tiles, initiative list with owner, due date, status and saving, hand out, update progress, confirm saving, team view | NEW |
+| UX-027 | Tier Compliance | Tier roll-up (TIR-005), systems table with filters by tier, team and criterion, per-system scorecard (TIR-004) with evidence and who fixes each gap (TIR-006), runbook coverage (TIR-007), and the standard each tier must meet, readable on the page | NEW |
 | UX-021 | People and roles (Admin Control Center, Roles tab) | Table of people with level, named roles and roles included through another role; change roles (give or remove) where the viewer is allowed, with the reason shown when not; hand over the super administrator role (super administrator only) | NEW |
 | UX-022 | Email delivery (Admin Control Center, Notifications tab) | Provider, sender, vault reference; edit for tenant administrators; the table of who is emailed for what (Appendix I) | NEW |
 | UX-023 | Bulk upload (Asset Inventory) | Download template; paste or choose a file; preview with create, update, no-change and rejected counts and the rows behind them; rejected rows with row, column and reason; submit for approval; list of uploads with state and Approve and Reject for eligible people | NEW |
@@ -579,6 +662,9 @@ A workspace in the Platform group that shows which MCP servers the organisation 
 | ACC-033 | A person the identity source vouches for can read the product on first sign-in with no grant, at level L1 and with no named roles; they cannot change anything; a person the source does not know has no access; a tenant administrator can give a role to a colleague who has not signed in yet but not to someone the source does not know. | ROL-014, ROL-015 |
 | ACC-034 | Every bulk upload submission, including refused ones, stores the original file with its check value, the preview, the step log and the decision; an auditor, a submitter and an approver can read the evidence and download it; nobody else can; the log shows each step in order; the file is stored byte for byte; the flow in UX-024 works with only a keyboard; the Approve button is disabled with a reason for the submitter. | DAT-038, DAT-039, UX-024 |
 | ACC-035 | Quiet hours (including a window across midnight), a daily digest and in-app only hold or suppress asset-change email only; approval and tenant-settings emails are never held; held items are sent as one digest and then cleared; invalid settings are refused with a reason; email through Resend uses the vault key and records a failure rather than failing the action. | NTF-011, NTF-012 |
+| ACC-036 | Each system shows a tier taken from its criticality; the scorecard lists exactly the criteria for that tier; a missing proof shows as unknown and the system does not meet the standard; a recovery test that missed its recovery time fails; the roll-up counts meeting, failing and unproven systems by tier and by criterion; a gap can be handed to an owner with a due date and the owner is emailed; runbook coverage shows with and in-date counts; a tenant administrator can change a limit after seeing the impact, and old scorecards keep their old standard. | TIR-001 to TIR-009 |
+| ACC-037 | An L4 or above or a tenant administrator can hand out an initiative with an owner and a due date; a person below that cannot, and is told why; status moves in the allowed order only; a saving is verified only by an L5 who is not the owner, with a billing source and a measured amount; target and verified are never added to potential savings; overdue and by-team figures are correct; cancelled work is excluded from the target. | PRG-001 to PRG-008 |
+| ACC-038 | The executive scorecard opens on an answer sentence that matches its figures; every figure drills to its detail; a gap or initiative can be handed out from the page within the person's permissions; the figures equal those on the Tier Compliance and Cost Program workspaces; the export matches what is shown; the page works at phone width and with a keyboard. | EXE-001 to EXE-003 |
 
 ## 18. Release approach
 
@@ -592,6 +678,8 @@ Proposed sequence (v3.0 §17, extended; the minimum viable first release is DEC-
 6. AI engineering review with human-gated PR flow.
 7. Dashboard customization and role-aware defaults.
 8. SaaS and BYOC packaging, hardening, recovery testing.
+
+**Release 1 content (8 Dec 2026).** The first release delivers the cost-reduction program, tier compliance with runbooks, and the executive scorecard (section 6A), together with the estate, FinOps, stale governance, approvals and the platform capabilities already specified. Section 6B lists what is deliberately left for later releases.
 
 **Verification:** contract tests; authorization and property tests; workflow replay; connector simulators; synthetic tenant data; accessibility checks; responsive browser testing; usability testing against MET-010; threat modeling. Demo data stays labelled SAMPLE.
 
@@ -626,6 +714,9 @@ On 7 Dec 2026 the product owner asked that decisions be taken wherever needed an
 | DEC-23 | Email provider | Resend as the first real provider: the most widely used developer email service with a free plan (3,000 emails a month at the time of writing), sent over HTTPS with no mail server. Amazon SES and SMTP follow when a customer needs them. The key is a vault reference | Decided 7 Dec 2026 (product owner: pick the most popular free one) | Phase 1 |
 | DEC-24 | Where the API runs | Railway for the development and test deployment of the API (a container with a volume for the database file, variables for secrets). GitHub Pages keeps serving the prototype. Production hosting is decided with the first customer (ARC-006) | Decided 7 Dec 2026 (product owner suggested Railway) | Phase 1 |
 | DEC-25 | Traceability matrix from the v3 and v4 PDFs (QA-3) | **Not needed.** This document is the single source and states every requirement in full; the archived PDFs are history only. A line-by-line matrix would only prove what the Master already says. Withdrawn from the open items | Decided 7 Dec 2026 on the product owner's question "is it needed?" and the recommendation of the review | Closed |
+| DEC-26 | Tiers and the first standard | Tier 0 to Tier 3 are taken from the existing Criticality values (Critical, High, Medium, Low). The first standard is an **internal** checklist per tier (TIR-002); no external framework in release 1 | Decided 8 Dec 2026 (product owner confirmed; recommendation adopted) | Phase 1 |
+| DEC-27 | What executives need beyond release 1 | Recorded as future items FUT-001 to FUT-013 in section 6B, not in release 1 | Decided 8 Dec 2026 by the product owner | Now |
+| DEC-28 | First external framework | Not decided. SOC 2 and ISO 27001 are the usual first choices; chosen when FUT-013 is scheduled and an auditor or customer asks | Open | Release 2 |
 
 ## 20. Document governance
 
@@ -655,6 +746,7 @@ On 7 Dec 2026 the product owner asked that decisions be taken wherever needed an
 | 5.0-draft.5 | 7 Dec 2026 | Draft | Tenant super administrator and tenant administrators; per-tenant email settings (ROL-009 to 011, NTF-010, NTF-011, ACC-030, DEC-19) |
 | 5.0-draft.6 | 7 Dec 2026 | Draft | MCP repository (MCP-001 to 010, UX-020, ACC-031); several roles per person (ROL-012, ROL-013, ACC-032); single L5 allowed with decision by another L5 or tenant administrator (GOV-004, DEC-05 changed); DEC-20 |
 | 5.0-draft.7 | 7 Dec 2026 | Draft | Everyone is a viewer by default and people come from the organisation's directory (ROL-014, ROL-015); Bulk Uploads workspace with the approval flow (UX-024, DAT-039) and evidence for every run (DAT-038); quiet hours, digests, in-app only (NTF-012); Resend email provider (NTF-011); four-step review before every commit (DOC-010); decisions DEC-20 closed, DEC-21 to DEC-25; ACC-033 to ACC-035 |
+| 5.0-draft.8 | 8 Dec 2026 | Draft | Service tiers, standards, runbooks and the cost-reduction program (TIR-001 to 010, PRG-001 to 008, EXE-001 to 003, UX-025 to 027, ACC-036 to 038); terms glossary (2.1); future releases recorded (FUT-001 to 013); DEC-26 to DEC-28 |
 
 ## Appendix A — Proposed default schedule profile (JOB-002)
 
@@ -746,6 +838,9 @@ Y allowed. N denied server-side with a reason. Rule means the customer's own rul
 | Pause, resume or run agents; manual rerun | N | N | N | N | N | Needs the agent operations administrator permission (any level) |
 | Share a saved view | N | N | Y | Y | Y | |
 | Approve a bulk upload | N | N | N | N | Y | A different L5 from the submitter |
+| Hand out a cost-reduction initiative or a compliance gap | N | N | N | Y | Y | Or a tenant administrator at any level (PRG-002, TIR-006) |
+| Confirm a verified saving | N | N | N | N | Y | Never the initiative's owner (PRG-004) |
+| Change a tier or a tier's standard | N | N | N | Y | Y | Tier: L4 and above with a reason. Standard: tenant administrator (TIR-001, TIR-008) |
 | Register or change an MCP | N | N | N | Y | Y | Or the mcp-dashboard-admin role at any level (MCP-005) |
 | Approve, reject, block or deprecate an MCP | Role | Role | Role | Role | Role | mcp-dashboard-admin (tenant administrators included); never the submitter (MCP-006) |
 | Submit a bulk upload | N | N | N | Y | Y | Or the data-import-admin role at any level (DAT-034) |
@@ -782,6 +877,11 @@ Every scenario has a synthetic data set and an expected result. Acceptance crite
 | Restore | Restore from backup with newer evidence lost | Ledgers authoritative; unprovable pending approvals invalidated |
 | Collector out of window | BYOC collector three versions behind, then silent | Shown in Integrations with next steps |
 | Single-L5 tenant | Tenant with one L5 | L5-initiated request blocked with explanation and alert |
+| Tier checklist | One Tier 0 system with every proof, and variants each missing one proof or older than its limit | Exactly the failing criterion fails; missing proof shows unknown; the all-proof system meets the standard |
+| Recovery test missed time | A Tier 0 system tested 10 days ago that took longer than its recovery time | The disaster recovery criterion fails |
+| Tier roll-up | Systems across all four tiers with a mix of meeting, failing and unproven | Counts and percentages by tier and by criterion match the systems |
+| Own saving | The owner of a delivered initiative tries to verify it | Refused; an L5 who is not the owner can |
+| Overdue initiative | An initiative past its due date, one verified late, one cancelled | Only the unverified past-due one is overdue; the cancelled one is excluded from the target |
 
 ---
 
@@ -965,10 +1065,10 @@ Facts about what exists, so this document needs no other to say where the work s
 
 | Area | State |
 |---|---|
-| Prototype | Single-file clickable prototype with sample data in memory: 21 workspaces including MCP repository and Bulk Uploads (guided upload, approval flow, undo, evidence bundle), people and roles, email delivery settings. Non-production |
-| Core logic | Tested packages: domain (authorization, stale governance, approvals, savings), catalog (types, schema changes, frequency guidance, freshness, bulk upload planning), collector (incremental runs, retries, rate limits, leases, failure tracking), notify (who is emailed, delivery, per-tenant email settings), mcp (entries, lifecycle, agent tool rules) |
+| Prototype | Single-file clickable prototype with sample data in memory: 24 workspaces including MCP repository, Bulk Uploads, Executive Scorecard, Cost Program and Tier Compliance, people and roles, email delivery settings. Non-production |
+| Core logic | Tested packages: domain (authorization, stale governance, approvals, savings, service tiers and standards, cost-reduction initiatives), catalog (types, schema changes, frequency guidance, freshness, bulk upload planning), collector (incremental runs, retries, rate limits, leases, failure tracking), notify (who is emailed, delivery, per-tenant email settings, quiet hours and digests), mcp (entries, lifecycle, agent tool rules) |
 | API | Development API: types and schema changes, runs, stale governance, audit, notifications with personal quiet hours, digests and in-app only, tenant roles and email settings, MCP repository, bulk upload (template, preview, submit, approve, reject, undo, evidence; CSV and .xlsx), default viewer access for people vouched for by an identity source. Development-only login by header; production uses single sign-on |
-| Tests | About 155 automated tests; every line covered and about 98% of branches; run on every push |
+| Tests | About 165 automated tests; every line covered and about 98% of branches; run on every push |
 | Data | SQLite for development. The PostgreSQL schema with row-level security is written and applied in the build pipeline; the API does not use it yet. Collected records and watermarks are held in memory |
 | Not built | Web application beyond the prototype; real connectors; the single sign-on and directory sync itself (the hook for it exists); SMTP and Amazon SES sending (Resend, webhook relay and test outbox work); a scheduled daily digest run (the digest operation exists); collected records and watermarks in the database (held in memory); the API's use of PostgreSQL (SQLite today); reading .xlsx in the prototype (the API reads it) |
 | Technology | TypeScript on Node for packages and API (DEC-21) |

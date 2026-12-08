@@ -1,16 +1,17 @@
 'use strict';
 /* ---------- navigation ---------- */
 const NAV=[
- ['Command',[['dashboard','Master dashboard','dash'],['insights','Executive insights','insights'],['activity','Activity','bell']]],
+ ['Command',[['cxo','Executive scorecard','insights'],['dashboard','Master dashboard','dash'],['insights','Executive insights','insights'],['activity','Activity','bell']]],
  ['Operations',[['inventory','Asset inventory','box'],['topology','Asset topology','network'],['health','Health and logs','pulse'],['monitoring','Monitoring','monitor']]],
  ['Intelligence',[['finops','FinOps and cost','coins'],['ai-review','AI engineering review','spark'],['security','Security and governance','shield']]],
- ['Governance',[['stale','Stale assets','clock'],['approvals','Approval Centre','checkc'],['progress','Progress','trend'],['reports','Reports','file']]],
+ ['Governance',[['stale','Stale assets','clock'],['programs','Cost program','coins'],['tiers','Tier compliance','shield'],['approvals','Approval Centre','checkc'],['progress','Progress','trend'],['reports','Reports','file']]],
  ['Platform',[['agents','Agent Operations Center','bot'],['catalog','Data catalog','layers'],['mcp','MCP repository','plug'],['imports','Bulk uploads','file'],['integrations','Integrations','plug'],['platform','Platform operations','server'],['admin','Admin control center','gear']]]
 ];
 const TITLES=Object.fromEntries(NAV.flatMap(g=>g[1]).map(([id,l,i])=>[id,{l,i}]));TITLES.dataset={l:'Data set',i:'box'};
 
 function navBadge(id){
   if(id==='approvals'){const n=mine().length;return n?`<span class="badge" aria-label="${n} need you">${n}</span>`:''}
+  if(id==='programs'){const n=D.initiatives.filter(i=>i.status==='delivered'&&can('program.confirm',{i}).ok).length;return n?`<span class="badge" aria-label="${n} to confirm">${n}</span>`:''}
   if(id==='imports'){const n=D.imports.filter(i=>i.state==='PENDING'&&can('import.approve',{i}).ok).length;return n?`<span class="badge" aria-label="${n} need you">${n}</span>`:''}
   if(id==='integrations'){const n=allSources().filter(s=>s.status!=='ok').length;return n?`<span class="badge soft" aria-label="${n} need attention">${n}</span>`:''}
   return '';
@@ -310,6 +311,8 @@ document.addEventListener('change',e=>{
   else if(k==='view'){selectView(t.value)}
   else if(k==='dt-size'){const st=dtState(t.dataset.id);st.size=+t.value;st.page=0}
   else if(k==='dt-msort'){const st=dtState(t.dataset.id);st.sort=t.value?{k:t.value,dir:(st.sort&&st.sort.dir)||'asc'}:null;st.page=0}
+  else if(k==='tier-team'){TS.team=t.value}
+  else if(k==='tier-crit'){TS.crit=t.value}
   else if(k==='graph-inf'){S.graph.inferred=t.checked;S.graph.edge=null}
   else if(k==='pref'){PREFS[t.dataset.id]=t.checked;toast('Preference saved.');return}
   else return;
@@ -345,7 +348,7 @@ function seed(){
   a('System','Source paused','Splunk logs','Access token expired','Dec 3, 05:12');
 }
 function boot(){
-  Object.assign(A,A3);
+  Object.assign(A,A3,A4);
   $('#app').innerHTML=`<a class="skip" href="#main-in" data-act="skipmain">Skip to content</a><div class="shell"><div id="nav" class="nav" aria-label="Primary"></div><div class="main"><header id="top" class="top"></header><main id="main" class="page"><div id="main-in"></div></main></div><aside id="rail" class="rail" aria-label="Decisions for you"></aside></div>`;
   seed();selectView(VIEWS.def);
   let h='';try{h=location.hash.slice(1)}catch(x){}if(pages[h])S.page=h;

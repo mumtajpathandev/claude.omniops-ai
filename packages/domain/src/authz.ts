@@ -25,6 +25,8 @@ export type Action =
   | 'import.approve'
   | 'mcp.submit'
   | 'mcp.review'
+  | 'program.delegate'
+  | 'program.confirm'
   | 'audit.read';
 
 export interface AuthzContext {
@@ -118,6 +120,12 @@ export function authorize(p: Principal, action: Action, ctx: AuthzContext): Deci
       if (!hasRole(p, 'mcp-dashboard-admin')) return deny('NEEDS_MCP_ADMIN', 'Reviewing an MCP needs the MCP dashboard administrator role.');
       return ctx.initiatorId && ctx.initiatorId === p.id ? deny('SELF_APPROVAL', 'You submitted this MCP, so a different administrator must review it.') : allow();
     }
+    case 'program.delegate':
+      return r >= 4 || hasRole(p, 'tenant-admin') ? allow() : deny('ROLE_TOO_LOW', `Handing out a cost-reduction initiative needs L4 or above, or a tenant administrator. You are ${p.role}.`);
+    case 'program.confirm':
+      // A saving counts as realized only when someone other than the person doing the work confirms it against billing (FIN-003, PRG-004).
+      if (r < 5) return deny('ROLE_TOO_LOW', `Confirming a verified saving needs an L5. You are ${p.role}.`);
+      return ctx.initiatorId && ctx.initiatorId === p.id ? deny('SELF_APPROVAL', 'You own this initiative, so someone else must confirm its saving.') : allow();
     case 'audit.read':
       return hasRole(p, 'auditor') ? allow() : deny('NOT_AUDITOR', 'Reading the audit log needs the Auditor role.');
   }
