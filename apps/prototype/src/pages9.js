@@ -37,7 +37,7 @@ const DIG9={
   /* Controls for the notification preferences page (DIG-003). Written into the existing preference lists with one call. */
   prefs(){
     const st=this.st;
-    return `<div class="dig9" id="dig9-prefs"><div class="list" style="margin-top:12px"><label class="li" style="cursor:pointer"><span><b>Weekly executive digest</b><span class="muted sm" style="display:block">Spend, saving, tier compliance, overdue work and what needs you, once a week. Off unless you turn it on. Quiet hours do not hold it.</span></span><input type="checkbox" id="dig9-on" data-dig9="on" ${st.enabled?'checked':''} style="width:18px;height:18px;accent-color:#14171a"></label>
+    return `<div class="dig9" id="dig9-prefs"><div class="list" style="margin-top:12px"><label class="li" style="cursor:pointer"><span><b>Weekly executive digest</b><span class="muted sm" style="display:block">Spend, saving, tier compliance, overdue work and what needs you, once a week. Off unless you turn it on. Quiet hours do not hold it.</span></span><input type="checkbox" id="dig9-on" data-dig9="on" ${st.enabled?'checked':''} style="width:18px;height:18px;accent-color:var(--ink)"></label>
     <div class="li"><label for="dig9-day">Send it on</label><select id="dig9-day" data-dig9="day" ${st.enabled?'':'disabled'}>${this.days.map(([v,l])=>`<option value="${v}" ${st.day===v?'selected':''}>${l}</option>`).join('')}</select></div></div>
     <div style="margin-top:10px">${btn('Preview this week’s digest',{act:'dig9-preview',sm:1,icon:'file'})}</div></div>`;
   },

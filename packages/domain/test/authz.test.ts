@@ -58,7 +58,7 @@ test('self-approval of stale requests is denied (GOV-003)', () => {
 });
 
 test('a principal can never act on another tenant (ARC-007, ARC-011)', () => {
-  const actions: Action[] = ['view', 'stale.approve', 'data.define', 'tenant.config', 'tenant.admins', 'mcp.submit', 'mcp.review', 'audit.read', 'pr.request'];
+  const actions: Action[] = ['view', 'stale.approve', 'data.define', 'tenant.config', 'tenant.identity', 'tenant.admins', 'mcp.submit', 'mcp.review', 'audit.read', 'pr.request'];
   for (const a of actions) {
     const r = authorize(mk('L5', { auditor: true, agentAdmin: true, repoReviewer: true, roles: ['tenant-super-admin'] }), a, { tenantId: 't2' });
     assert.equal(r.allowed, false, a);
@@ -124,4 +124,13 @@ test('ROL-012: administrator roles are granted by the super administrator; other
   assert.equal(grant(sup, 'tenant-super-admin').allowed, true);
   const n = grant(mk('L5'), 'auditor'); assert.equal(!n.allowed && n.code, 'NEEDS_TENANT_ADMIN');
   assert.equal(grant(admin, undefined).allowed, true, 'no role named means an ordinary one');
+});
+
+test('IDN-001: sign-in and directory settings need a tenant administrator at any level (DEC-22)', () => {
+  assert.equal(ok(mk('L5'), 'tenant.identity'), false, 'being L5 is not enough');
+  assert.equal(ok(mk('L5', { auditor: true, agentAdmin: true }), 'tenant.identity'), false);
+  assert.equal(ok(mk('L1', { roles: ['tenant-admin'] }), 'tenant.identity'), true);
+  assert.equal(ok(mk('L1', { roles: ['tenant-super-admin'] }), 'tenant.identity'), true);
+  const r = authorize(mk('L5'), 'tenant.identity', ctx);
+  assert.equal(!r.allowed && r.code, 'NEEDS_TENANT_ADMIN');
 });

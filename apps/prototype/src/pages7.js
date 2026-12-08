@@ -87,13 +87,13 @@ function cmt7log(recs){
 }
 pages.commit=()=>{
   const rows=cmt7coverage(),s=cmt7summary(rows),open=D.costRecs.filter(r=>cmt7open(r)&&!cmt7exp(r)),est=cmt7sum(open.map(r=>r.estimate.monthly)),ex=cmt7expiring();
-  const covw=r=>r.cov===null?'<span class="muted sm">No steady spend</span>':`<div style="min-width:150px">${meter([{p:r.cov,c:r.over?'#f18a59':'#257de0'}],`${CMT7_FAMILIES[r.family]} coverage ${r.cov} percent of steady spend`,100)}</div>`;
+  const covw=r=>r.cov===null?'<span class="muted sm">No steady spend</span>':`<div style="min-width:150px">${meter([{p:r.cov,c:r.over?'var(--serious)':'var(--series)'}],`${CMT7_FAMILIES[r.family]} coverage ${r.cov} percent of steady spend`,100)}</div>`;
   return head({crumb:'Intelligence / Commitment coverage',answer:`Reserved and committed pricing covers ${s.cov}% of steady spend, and ${s.util}% of what you have committed is used. ${open.length} ${plural(open.length,'purchase could','purchases could')} save an estimated ${usd(est)} a month.`,
    sub:'OmniOps shows what is covered and what to consider. It never buys, changes or cancels a commitment: a person does that in the cloud console. Savings here are estimates, never added to realized savings. All figures are SAMPLE data.',
    actions:btn('Open cost program',{act:'go',attrs:'data-go="programs"',sm:1})})
   +ledger([
-   {l:'Coverage of steady spend',v:`${s.cov}%`,n:`${usd(s.committed)} committed of ${usd(s.steady)} steady a month`,viz:meter([{p:s.cov,c:'#257de0'}],`Coverage ${s.cov} percent`,100)},
-   {l:'Utilization of commitments',v:`${s.util}%`,n:`${usd(s.wasted)} a month committed but unused`,viz:meter([{p:s.util,c:s.util<80?'#f18a59':'#1f8a4c'}],`Utilization ${s.util} percent`,100)},
+   {l:'Coverage of steady spend',v:`${s.cov}%`,n:`${usd(s.committed)} committed of ${usd(s.steady)} steady a month`,viz:meter([{p:s.cov,c:'var(--series)'}],`Coverage ${s.cov} percent`,100)},
+   {l:'Utilization of commitments',v:`${s.util}%`,n:`${usd(s.wasted)} a month committed but unused`,viz:meter([{p:s.util,c:s.util<80?'var(--serious)':'var(--ok)'}],`Utilization ${s.util} percent`,100)},
    {l:'Uncovered steady spend',v:`${usd(s.uncovered)}<span class="muted" style="font-size:15px;font-weight:500">/mo</span>`,n:'Lowest usage in 90 days, not the average'},
    {l:'Estimated saving a month',v:`${usd(est)}<span class="muted" style="font-size:15px;font-weight:500">/mo</span>`,n:`${pill('info','Estimate')} if every open recommendation is followed. Not realized.`}])
   +`<section class="panel" style="margin-top:22px"><div class="ph"><div><h3>Coverage by family</h3><p class="q">The line marks 100% of steady spend. Orange means committed above steady use.</p></div></div>${tbl({label:'Coverage by family',cols:[{h:'Family'},{h:'Steady spend a month',num:1},{h:'Committed a month',num:1},{h:'Coverage'},{h:'Utilization',num:1},{h:'Uncovered a month',num:1}],rows:rows.map(r=>({cells:[`<b>${esc(CMT7_FAMILIES[r.family])}</b>`,usd(r.steady),usd(r.committed),`${covw(r)}<div class="muted sm">${r.cov===null?'':r.cov+'%'}</div>`,r.util===null?'—':`<span style="${r.util<80?'color:var(--crit-t);font-weight:600':''}">${r.util}%</span>`,usd(r.uncovered)]}))})}</section>`

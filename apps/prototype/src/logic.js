@@ -30,6 +30,7 @@ function can(action,ctx={}){
     case 'rec.request':return r>=2?ok():no(`Requesting a pull request needs L2 or above. You are ${u.role}.`);
     case 'data.define':return r>=5?ok():no(`Defining data types needs an administrator (L5). You are ${u.role}.`);
     case 'admin.edit':case 'tenant.config':return hasR(u,'tenant-admin')?ok():no('Changing tenant settings needs the tenant administrator role. A level alone is not enough.');
+    case 'tenant.identity':return hasR(u,'tenant-admin')?ok():no('Changing sign-in and directory settings needs the tenant administrator role. A level alone is not enough.');
     case 'roles.grant':{const admin=ctx.role==='tenant-admin'||ctx.role==='tenant-super-admin';
       if(admin)return hasR(u,'tenant-super-admin')?ok():no('Only the tenant super administrator can give or remove administrator roles.');
       return hasR(u,'tenant-admin')?ok():no('Giving a role needs the tenant administrator role.')}

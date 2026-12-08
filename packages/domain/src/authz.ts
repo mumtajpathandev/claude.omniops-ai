@@ -19,6 +19,7 @@ export type Action =
   | 'data.define'
   | 'schedule.edit'
   | 'tenant.config'
+  | 'tenant.identity'
   | 'tenant.admins'
   | 'roles.grant'
   | 'import.submit'
@@ -101,6 +102,8 @@ export function authorize(p: Principal, action: Action, ctx: AuthzContext): Deci
       return needs(5, 'This change');
     case 'tenant.config':
       return hasRole(p, 'tenant-admin') ? allow() : deny('NEEDS_TENANT_ADMIN', 'Changing tenant settings needs the tenant administrator role.');
+    case 'tenant.identity':
+      return hasRole(p, 'tenant-admin') ? allow() : deny('NEEDS_TENANT_ADMIN', 'Changing sign-in and directory settings needs the tenant administrator role.');
     case 'tenant.admins':
       return hasRole(p, 'tenant-super-admin') ? allow() : deny('NEEDS_SUPER_ADMIN', 'Only the tenant super administrator can manage administrators.');
     case 'roles.grant':

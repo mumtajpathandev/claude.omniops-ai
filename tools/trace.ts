@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs';
  * Requirement to code traceability (MASTER-PRD DOC-004). Scans source and test files for PRD IDs,
  * fails if code cites an ID the PRD does not define, and writes docs/traceability.md.
  */
-const P = 'PRN|ROL|INV|EVD|GOV|FIN|ENG|AGT|JOB|SAF|SEC|UX|AOC|USE|DSH|CHT|NTF|DAT|ARC|API|NFR|ACC|MET|SCP|DEC|DOC|TIR|PRG|EXE|FUT|ABT|HLP|GLS|USG|CMT|OWN|TRD|PPL|TEAM|DIG|BRD|SRC';
+const P = 'PRN|ROL|INV|EVD|GOV|FIN|ENG|AGT|JOB|SAF|SEC|UX|AOC|USE|DSH|CHT|NTF|DAT|ARC|API|NFR|ACC|MET|SCP|DEC|DOC|TIR|PRG|EXE|FUT|ABT|HLP|GLS|USG|CMT|OWN|TRD|PPL|TEAM|DIG|BRD|SRC|SMP|IDN';
 const idRe = new RegExp(`\\b(?:${P})-\\d+\\b`, 'g');
 const prd = readFileSync('docs/prd/MASTER-PRD.md', 'utf8');
 const defined = new Set([...prd.matchAll(new RegExp(`^\\| ((?:${P})-\\d+) \\|`, 'gm'))].map((m) => m[1]!));

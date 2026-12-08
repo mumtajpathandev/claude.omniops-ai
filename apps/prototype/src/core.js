@@ -80,11 +80,11 @@ function trust({fresh,cov,state='ok'}){
   const dot=state==='warn'?'warn':state==='crit'?'crit':state==='unk'?'unk':'';
   return `<span class="trust"><span class="tdot ${dot}"></span><span class="vh">${state==='ok'?'Fresh':state==='unk'?'Unknown':'Needs attention'}: </span>${esc(fresh)}${cov!=null?` <span aria-hidden="true">·</span> <span class="cov ${cls}"><i style="width:${cov}%"></i></span><span>${cov}% covered</span>`:''}</span>`;
 }
-function spark(vals,color='#257de0',w=76,h=24){
+function spark(vals,color='var(--series)',w=76,h=24){
   const lo=Math.min(...vals),hi=Math.max(...vals),sp=hi-lo||1;
   const pts=vals.map((v,i)=>`${(i*(w-4)/(vals.length-1)+2).toFixed(1)},${(h-3-(v-lo)/sp*(h-6)).toFixed(1)}`).join(' ');
   const last=pts.split(' ').pop().split(',');
-  return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${last[0]}" cy="${last[1]}" r="3" fill="${color}" stroke="#fff" stroke-width="2"/></svg>`;
+  return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${last[0]}" cy="${last[1]}" r="3" fill="${color}" stroke="var(--panel)" stroke-width="2"/></svg>`;
 }
 function hbar(rows,o={}){
   const max=o.max||Math.max(...rows.map(r=>r.value),1);
@@ -97,8 +97,8 @@ function hbar(rows,o={}){
 function stackbar(segs,o={}){
   const tot=segs.reduce((a,s)=>a+s.value,0)||1;
   const bar=segs.map(s=>{
-    const st=`width:${s.value/tot*100}%;${s.hatch?'background:var(--hatch),#e9eeec':`background:${s.color}`}`;
-    return o.dim?`<button data-act="drill" data-dim="${o.dim}" data-val="${esc(s.key||s.label)}" data-lab="${esc(s.label)}" ${o.go?`data-go="${o.go}"`:''} style="${st}" aria-label="${esc(s.label+': '+N(s.value))}" title="${esc(s.label+': '+N(s.value))}"></button>`:`<span style="${st}" title="${esc(s.label)}"></span>`;
+    const st=`width:${s.value/tot*100}%;${s.hatch?'background:var(--hatch),var(--track)':`background:${s.color}`}`;
+    return o.dim?`<button data-act="drill" data-dim="${o.dim}" data-val="${esc(s.key||s.label)}" data-lab="${esc(s.label)}" ${o.go?`data-go="${o.go}"`:''} style="${st}" tabindex="-1" aria-hidden="true" title="${esc(s.label+': '+N(s.value))}"></button>`:`<span style="${st}" title="${esc(s.label)}"></span>`;
   }).join('');
   const lg=segs.map(s=>{
     const sw=`<span class="sw ${s.hatch?'hatchsw':''}" style="${s.hatch?'':`background:${s.color}`}"></span>`;
@@ -109,7 +109,7 @@ function stackbar(segs,o={}){
 }
 function tbl({cols,rows,label,sel,cards=true}){
   if(!rows.length)return `<div class="empty"><b>Nothing matches these filters</b>Clear a filter to see more.</div>`;
-  return `<div class="tw"><table class="${cards?'cards':''}" aria-label="${esc(label||'')}"><thead><tr>${cols.map(c=>`<th scope="col" class="${c.num?'num':''}">${esc(c.h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr ${r.attrs||''} ${r.id&&r.id===sel?'class="sel"':''} ${r.attrs?'tabindex="0"':''}>${r.cells.map((c,i)=>`<td data-l="${esc(cols[i].h)}" class="${cols[i].num?'num':''}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  return `<div class="tw"><table class="${cards?'cards':''}" aria-label="${esc(label||'')}"><thead><tr>${cols.map(c=>`<th scope="col" class="${c.num?'num':''}">${c.h?esc(c.h):'<span class="vh">Actions</span>'}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr ${r.attrs||''} ${r.id&&r.id===sel?'class="sel"':''} ${r.attrs?'tabindex="0"':''}>${r.cells.map((c,i)=>`<td data-l="${esc(cols[i].h)}" class="${cols[i].num?'num':''}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 function panel({title,q,acts,body,cls=''}){return `<section class="panel ${cls}"><div class="ph"><div><h3>${title}</h3>${q?`<p class="q">${q}</p>`:''}</div>${acts?`<div class="acts">${acts}</div>`:''}</div>${body}</section>`}
 function kv(pairs){return `<dl class="kv">${pairs.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>`}
@@ -158,8 +158,8 @@ function dt(id,o){
   const from=rows.length?st.page*st.size:0,view=rows.slice(from,from+st.size);
   const nf=(st.q.trim()?1:0)+Object.values(st.cq).filter(v=>v&&v.trim()).length;
   const th1=o.cols.map(c=>{const s=st.sort&&st.sort.k===c.k?st.sort.dir:null;
-    return `<th scope="col" class="${c.num?'num':''}" aria-sort="${s==='asc'?'ascending':s==='desc'?'descending':'none'}"><button class="thb" id="dts-${id}-${c.k}" data-act="dt-sort" data-id="${id}" data-k="${c.k}">${esc(c.h)}<span class="si" aria-hidden="true">${s==='asc'?'▲':s==='desc'?'▼':'↕'}</span></button></th>`}).join('');
-  const th2=o.cols.map(c=>`<th class="${c.num?'num':''}"><label class="vh" for="dtc-${id}-${c.k}">Filter by ${esc(c.h)}</label><input id="dtc-${id}-${c.k}" type="search" data-input="dt-col" data-id="${id}" data-k="${c.k}" placeholder="Filter" value="${esc(st.cq[c.k]||'')}" autocomplete="off"></th>`).join('');
+    return `<th scope="col" class="${c.num?'num':''}" aria-sort="${s==='asc'?'ascending':s==='desc'?'descending':'none'}"><button class="thb" id="dts-${id}-${c.k}" data-act="dt-sort" data-id="${id}" data-k="${c.k}">${c.h?esc(c.h):'<span class="vh">Actions</span>'}<span class="si" aria-hidden="true">${s==='asc'?'▲':s==='desc'?'▼':'↕'}</span></button></th>`}).join('');
+  const th2=o.cols.map(c=>`<th scope="col" class="${c.num?'num':''}"><label class="vh" for="dtc-${id}-${c.k}">Filter by ${esc(c.h||'actions')}</label><input id="dtc-${id}-${c.k}" type="search" data-input="dt-col" data-id="${id}" data-k="${c.k}" placeholder="Filter" value="${esc(st.cq[c.k]||'')}" autocomplete="off"></th>`).join('');
   const body=view.map(r=>`<tr ${o.attrs?o.attrs(r)+' tabindex="0"':''} class="${o.sel&&o.sel(r)?'sel':''}">${o.cols.map(c=>`<td data-l="${esc(c.h)}" class="${c.num?'num':''}">${c.r?c.r(r):esc(dtT(c,r)||'—')}</td>`).join('')}</tr>`).join('');
   const dir=st.sort?st.sort.dir:'asc';
   return `<div class="dt">
@@ -181,11 +181,11 @@ function legendHtml(sp){
   if(sp.legend===false)return '';
   const s=sp.series||[];
   if(s.length<2&&!sp.legend)return '';
-  const items=sp.legend||s.map(x=>({name:x.name,color:x.color||'#257de0',dashed:!!x.dash}));
+  const items=sp.legend||s.map(x=>({name:x.name,color:x.color||'var(--series)',dashed:!!x.dash}));
   return `<div class="leg">${items.map(i=>`<span><i class="lnsw ${i.dashed?'d':''}" style="border-top-color:${i.color}"></i>${esc(i.name)}</span>`).join('')}</div>`;
 }
 function chartTableHtml(sp){
-  const head=['',...(sp.series||[]).map(s=>s.name)];
+  const head=[sp.type==='line'?'Date':'Group',...(sp.series||[]).map(s=>s.name)];
   const rows=sp.labels.map((l,i)=>[l,...sp.series.map(s=>s.values[i]==null?'—':(sp.fmt?sp.fmt(s.values[i]):s.values[i]))]);
   return `<div class="tw"><table aria-label="${esc(sp.title||'Chart data')}"><thead><tr>${head.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.slice(-31).map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
@@ -193,7 +193,7 @@ function chart(sp){
   if(TV[sp.key])return chartTableHtml(sp);
   const id='c'+(chN++);CH[id]=sp;
   const kb=sp.type==='graph'?'':'tabindex="0"';
-  return `<div class="ch" data-c="${id}" ${kb} role="img" aria-label="${esc((sp.title||'Chart')+'. '+(sp.summary||'')+' Use arrow keys to read values.')}" style="min-height:${sp.h||200}px"></div>${legendHtml(sp)}${sp.summary?`<p class="chart-sum">${esc(sp.summary)}</p>`:''}`;
+  return `<div class="ch" data-c="${id}" ${kb} ${sp.type==='graph'?`role="group" aria-label="${esc(sp.title||'Dependency graph')}"`:`role="img" aria-label="${esc((sp.title||'Chart')+'. '+(sp.summary||'')+' Use arrow keys to read values.')}"`} style="min-height:${sp.h||200}px"></div>${legendHtml(sp)}${sp.summary?`<p class="chart-sum">${esc(sp.summary)}</p>`:''}`;
 }
 function tableBtn(key){return `<button class="btn sm ghost" data-act="ctable" data-id="${key}" aria-pressed="${!!TV[key]}">${ico('layers',15)}${TV[key]?'Show chart':'View as table'}</button>`}
 function tickVals(lo,hi,n=4){return Array.from({length:n+1},(_,k)=>lo+(hi-lo)*k/n)}
@@ -206,41 +206,41 @@ function lineSvg(sp,w){
   if(sp.yMax==null){hi+=(hi-lo)*.08}
   const X=i=>m.l+(n===1?iw/2:iw*i/(n-1)),Y=v=>m.t+ih*(1-(v-lo)/(hi-lo)),F=sp.fmt||(v=>N(Math.round(v*100)/100));
   let g='';
-  tickVals(lo,hi).forEach(v=>{g+=`<line x1="${m.l}" x2="${w-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e1e6e4"/><text x="${m.l-8}" y="${Y(v)+4}" text-anchor="end">${esc((sp.tick||F)(v))}</text>`});
-  const xs=Math.min(5,n);for(let k=0;k<xs;k++){const i=Math.round(k*(n-1)/(xs-1||1));g+=`<text x="${X(i)}" y="${H-6}" text-anchor="${k===0?'start':k===xs-1?'end':'middle'}">${esc(sp.labels[i])}</text>`}
-  (sp.refs||[]).forEach(r=>{g+=`<line x1="${m.l}" x2="${w-m.r}" y1="${Y(r.y)}" y2="${Y(r.y)}" stroke="${r.color||'#38414a'}" stroke-dasharray="5 4" stroke-width="1.5"/><text x="${w-m.r}" y="${Y(r.y)-5}" text-anchor="end" style="fill:#38414a">${esc(r.label)}</text>`});
-  (sp.marks||[]).forEach(mk=>{g+=`<line x1="${X(mk.i)}" x2="${X(mk.i)}" y1="${m.t}" y2="${m.t+ih}" stroke="#8e9a95" stroke-dasharray="2 3"/><text x="${X(mk.i)+4}" y="${m.t+10}" style="fill:#38414a">${esc(mk.label)}</text>`});
+  tickVals(lo,hi).forEach(v=>{g+=`<line x1="${m.l}" x2="${w-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l-8}" y="${Y(v)+4}" text-anchor="end">${esc((sp.tick||F)(v))}</text>`});
+  const xs=Math.min(n,Math.max(2,Math.min(5,Math.floor(iw/92))));for(let k=0;k<xs;k++){const i=Math.round(k*(n-1)/(xs-1||1));g+=`<text x="${X(i)}" y="${H-6}" text-anchor="${k===0?'start':k===xs-1?'end':'middle'}">${esc(sp.labels[i])}</text>`}
+  (sp.refs||[]).forEach(r=>{g+=`<line x1="${m.l}" x2="${w-m.r}" y1="${Y(r.y)}" y2="${Y(r.y)}" stroke="${r.color||'var(--ink2)'}" stroke-dasharray="5 4" stroke-width="1.5"/><text x="${w-m.r}" y="${Y(r.y)-5}" text-anchor="end" style="fill:var(--ink2)">${esc(r.label)}</text>`});
+  (sp.marks||[]).forEach(mk=>{g+=`<line x1="${X(mk.i)}" x2="${X(mk.i)}" y1="${m.t}" y2="${m.t+ih}" stroke="var(--edge)" stroke-dasharray="2 3"/><text x="${X(mk.i)+(X(mk.i)+8+mk.label.length*6.4>w-2?-4:4)}" y="${m.t+10}" ${X(mk.i)+8+mk.label.length*6.4>w-2?'text-anchor="end" ':''}style="fill:var(--ink2)">${esc(mk.label)}</text>`});
   sp.series.forEach(s=>{
-    const col=s.color||'#257de0',pts=s.values.map((v,i)=>v==null?null:[X(i),Y(v)]);
+    const col=s.color||'var(--series)',pts=s.values.map((v,i)=>v==null?null:[X(i),Y(v)]);
     const split=s.dashFrom!=null?s.dashFrom:null;
     const path=(a,b)=>pts.slice(a,b).map((p,i,arr)=>p?((i&&arr[i-1]?'L':'M')+p[0].toFixed(1)+','+p[1].toFixed(1)):'').filter(Boolean).join(' ');
-    {let a=null;pts.forEach((p,i)=>{if(!p&&a==null)a=i;if((p||i===pts.length-1)&&a!=null){const b=p?i:i+1;if(a>0&&b<=pts.length&&b>a){const x1=X(a-1),x2=p?X(b):X(b-1);g+=`<rect x="${x1.toFixed(1)}" y="${m.t}" width="${Math.max(0,x2-x1).toFixed(1)}" height="${ih}" fill="url(#${HID})" opacity=".55"/><text x="${((x1+x2)/2).toFixed(1)}" y="${m.t+14}" text-anchor="middle" font-size="12" fill="#5a646e">Unknown</text>`}a=null}})}
+    {let a=null;pts.forEach((p,i)=>{if(!p&&a==null)a=i;if((p||i===pts.length-1)&&a!=null){const b=p?i:i+1;if(a>0&&b<=pts.length&&b>a){const x1=X(a-1),x2=p?X(b):X(b-1);g+=`<rect x="${x1.toFixed(1)}" y="${m.t}" width="${Math.max(0,x2-x1).toFixed(1)}" height="${ih}" fill="url(#${HID})" opacity=".55"/><text x="${((x1+x2)/2).toFixed(1)}" y="${m.t+14}" text-anchor="middle" font-size="12" fill="var(--muted)">Unknown</text>`}a=null}})}
     if(sp.area&&sp.series.length===1)g+=`<path d="${path(0,n)} L${X(n-1)},${m.t+ih} L${X(0)},${m.t+ih}Z" fill="${col}" opacity=".08"/>`;
     if(split==null)g+=`<path d="${path(0,n)}" fill="none" stroke="${col}" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>`;
     else g+=`<path d="${path(0,split+1)}" fill="none" stroke="${col}" stroke-width="2.25" stroke-linejoin="round"/><path d="${path(split,n)}" fill="none" stroke="${col}" stroke-width="2.25" stroke-dasharray="6 5" stroke-linejoin="round"/>`;
     let li=s.values.length-1;while(li>0&&s.values[li]==null)li--;
-    const lp=pts[li];if(lp){g+=`<circle cx="${lp[0]}" cy="${lp[1]}" r="4.5" fill="${col}" stroke="#fff" stroke-width="2"/>`;
-      if(sp.endLabel)g+=`<text x="${lp[0]+9}" y="${lp[1]+4}" style="fill:#14171a;font-weight:600">${esc(F(s.values[li]))}</text>`}
+    const lp=pts[li];if(lp){g+=`<circle cx="${lp[0]}" cy="${lp[1]}" r="4.5" fill="${col}" stroke="var(--panel)" stroke-width="2"/>`;
+      if(sp.endLabel)g+=`<text x="${lp[0]+9}" y="${lp[1]+4}" style="fill:var(--ink);font-weight:600">${esc(F(s.values[li]))}</text>`}
   });
   const step=iw/Math.max(1,n-1);
   for(let i=0;i<n;i++){
     const tip=[sp.labels[i],...sp.series.filter(s=>s.values[i]!=null).map(s=>`${s.name}: ${F(s.values[i])}${s.dashFrom!=null&&i>s.dashFrom?' (forecast)':''}`)].join('\n');
-    g+=`<g class="col" data-tip="${esc(tip)}" ${sp.drill?`data-act="drill" data-dim="${sp.drill}" data-val="${esc(sp.labels[i])}" data-lab="${esc(sp.labels[i])}"`:''}><line class="cross" x1="${X(i)}" x2="${X(i)}" y1="${m.t}" y2="${m.t+ih}"/>${sp.series.map(s=>s.values[i]==null?'':`<circle class="dotm" cx="${X(i)}" cy="${Y(s.values[i])}" r="4.5" fill="${s.color||'#257de0'}" stroke="#fff" stroke-width="2"/>`).join('')}<rect class="hit" x="${X(i)-step/2}" y="${m.t}" width="${step}" height="${ih}"/></g>`;
+    g+=`<g class="col" data-tip="${esc(tip)}" ${sp.drill?`data-act="drill" data-dim="${sp.drill}" data-val="${esc(sp.labels[i])}" data-lab="${esc(sp.labels[i])}"`:''}><line class="cross" x1="${X(i)}" x2="${X(i)}" y1="${m.t}" y2="${m.t+ih}"/>${sp.series.map(s=>s.values[i]==null?'':`<circle class="dotm" cx="${X(i)}" cy="${Y(s.values[i])}" r="4.5" fill="${s.color||'var(--series)'}" stroke="var(--panel)" stroke-width="2"/>`).join('')}<rect class="hit" x="${X(i)-step/2}" y="${m.t}" width="${step}" height="${ih}"/></g>`;
   }
-  return `<svg width="${w}" height="${H}" viewBox="0 0 ${w} ${H}" aria-hidden="true"><defs><pattern id="${HID}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#eef1f0"/><rect width="1.6" height="6" fill="#aeb8b4"/></pattern></defs>${g}</svg>`;
+  return `<svg width="${w}" height="${H}" viewBox="0 0 ${w} ${H}" aria-hidden="true"><defs><pattern id="${HID}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--track2)"/><rect width="1.6" height="6" fill="var(--hatch-ink)"/></pattern></defs>${g}</svg>`;
 }
 function topRound(x,y,w,h,r){r=Math.min(r,w/2,h);return `M${x},${y+h}V${y+r}Q${x},${y} ${x+r},${y}H${x+w-r}Q${x+w},${y} ${x+w},${y+r}V${y+h}Z`}
 function vbarSvg(sp,w){
-  const H=sp.h||200,m={l:sp.yw||46,r:8,t:14,b:26},iw=w-m.l-m.r,ih=H-m.t-m.b,n=sp.labels.length,ns=sp.series.length;
+  const H=sp.h||200,n=sp.labels.length,ns=sp.series.length,rot=Math.max(...sp.labels.map(l=>String(l).length))*6.4>(w-(sp.yw||46)-8)/n-4,m={l:sp.yw||46,r:8,t:14,b:rot?58:26},iw=w-m.l-m.r,ih=H-m.t-m.b;
   const hi=sp.yMax||Math.max(...sp.series.flatMap(s=>s.values))*1.12,lo=0,Y=v=>m.t+ih*(1-(v-lo)/(hi-lo)),F=sp.fmt||N;
   let g='';
-  tickVals(lo,hi).forEach(v=>{g+=`<line x1="${m.l}" x2="${w-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e1e6e4"/><text x="${m.l-8}" y="${Y(v)+4}" text-anchor="end">${esc((sp.tick||F)(v))}</text>`});
+  tickVals(lo,hi).forEach(v=>{g+=`<line x1="${m.l}" x2="${w-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l-8}" y="${Y(v)+4}" text-anchor="end">${esc((sp.tick||F)(v))}</text>`});
   const gw=iw/n,bw=Math.min(34,(gw-12)/ns-2);
   for(let i=0;i<n;i++){
     const cx=m.l+gw*(i+.5),tip=[sp.labels[i],...sp.series.map(s=>`${s.name}: ${F(s.values[i])}`)].join('\n');
     let bars='';
-    sp.series.forEach((s,k)=>{const x=cx-(ns*(bw+2)-2)/2+k*(bw+2),y=Y(s.values[i]),h=m.t+ih-y;bars+=`<path d="${topRound(x,y,bw,h,4)}" fill="${s.color||'#257de0'}"/>`;if(sp.vlabels&&ns===1)bars+=`<text x="${x+bw/2}" y="${y-5}" text-anchor="middle" style="fill:#14171a;font-weight:600">${esc(F(s.values[i]))}</text>`});
-    g+=`<g class="col" data-tip="${esc(tip)}" ${sp.drill?`data-act="drill" data-dim="${sp.drill}" data-val="${esc(sp.keys?sp.keys[i]:sp.labels[i])}" data-lab="${esc(sp.labels[i])}" ${sp.go?`data-go="${sp.go}"`:''}`:''}><rect class="hit" x="${m.l+gw*i}" y="${m.t}" width="${gw}" height="${ih}"/>${bars}<text x="${cx}" y="${H-6}" text-anchor="middle">${esc(sp.labels[i])}</text></g>`;
+    sp.series.forEach((s,k)=>{const x=cx-(ns*(bw+2)-2)/2+k*(bw+2),y=Y(s.values[i]),h=m.t+ih-y;bars+=`<path d="${topRound(x,y,bw,h,4)}" fill="${s.color||'var(--series)'}"/>`;if(sp.vlabels&&ns===1)bars+=`<text x="${x+bw/2}" y="${y-5}" text-anchor="middle" style="fill:var(--ink);font-weight:600">${esc(F(s.values[i]))}</text>`});
+    g+=`<g class="col" data-tip="${esc(tip)}" ${sp.drill?`data-act="drill" data-dim="${sp.drill}" data-val="${esc(sp.keys?sp.keys[i]:sp.labels[i])}" data-lab="${esc(sp.labels[i])}" ${sp.go?`data-go="${sp.go}"`:''}`:''}><rect class="hit" x="${m.l+gw*i}" y="${m.t}" width="${gw}" height="${ih}"/>${bars}${rot?`<text x="${cx+4}" y="${m.t+ih+14}" text-anchor="end" transform="rotate(-40 ${cx+4} ${m.t+ih+14})">${esc(sp.labels[i])}</text>`:`<text x="${cx}" y="${H-6}" text-anchor="middle">${esc(sp.labels[i])}</text>`}</g>`;
   }
   return `<svg width="${w}" height="${H}" viewBox="0 0 ${w} ${H}" aria-hidden="true">${g}</svg>`;
 }
@@ -256,8 +256,8 @@ function graphSvg(sp,w){
     e+=`<g><path class="gedge ${ed.kind==='inferred'?'inf':ed.kind==='code'?'code':''} ${hit?'hit':''} ${dim?'dim':''} ${selE===ed.id?'sel':''}" d="${d}" marker-end="url(#arr)"/><path class="gedge-hit" d="${d}" data-act="gedge" data-id="${ed.id}" tabindex="0" role="button" aria-label="${esc(P[ed.from].n.name+' depends on '+P[ed.to].n.name+', '+ed.kind+' evidence, '+ed.conf+'% confidence')}"/></g>`;
   });
   sp.nodes.forEach(n=>{const p=P[n.id],isSel=sp.sel===n.id,hit=sp.sel&&imp.has(n.id),dim=sp.sel&&!isSel&&!hit;
-    nn+=`<g class="gnode ${n.crit?'crit':''} ${isSel?'sel':''} ${hit?'hit':''} ${dim?'dim':''}" data-act="gnode" data-id="${n.id}" tabindex="0" role="button" aria-label="${esc(n.name+', '+n.sub+(n.crit?', critical':''))}" aria-pressed="${isSel}"><rect x="${p.x}" y="${p.y}" width="${nw}" height="${nh}" rx="9"/><text x="${p.x+12}" y="${p.y+20}">${esc(n.name.length>19?n.name.slice(0,18)+'…':n.name)}</text><text class="s" x="${p.x+12}" y="${p.y+37}">${esc(n.sub)}</text>${n.crit?`<circle cx="${p.x+nw-14}" cy="${p.y+14}" r="4" fill="#14171a"/>`:''}</g>`});
-  return `<div style="overflow:auto"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="group" aria-label="Dependency graph"><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9z" fill="#8e9a95"/></marker></defs>${e}${nn}</svg></div>`;
+    nn+=`<g class="gnode ${n.crit?'crit':''} ${isSel?'sel':''} ${hit?'hit':''} ${dim?'dim':''}" data-act="gnode" data-id="${n.id}" tabindex="0" role="button" aria-label="${esc(n.name+', '+n.sub+(n.crit?', critical':''))}" aria-pressed="${isSel}"><rect x="${p.x}" y="${p.y}" width="${nw}" height="${nh}" rx="9"/><text x="${p.x+12}" y="${p.y+20}">${esc(n.name.length>19?n.name.slice(0,18)+'…':n.name)}</text><text class="s" x="${p.x+12}" y="${p.y+37}">${esc(n.sub)}</text>${n.crit?`<circle cx="${p.x+nw-14}" cy="${p.y+14}" r="4" fill="var(--ink)"/>`:''}</g>`});
+  return `<p class="sm muted graph-hint">This map is wider than the screen. Scroll sideways inside it, or select an asset to focus.</p><div style="overflow:auto" tabindex="0" role="region" aria-label="Dependency map, scrolls sideways"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="group" aria-label="Dependency graph"><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9z" fill="var(--edge)"/></marker></defs>${e}${nn}</svg></div>`;
 }
 function drawCharts(){
   $$('.ch[data-c]').forEach(el=>{
@@ -309,7 +309,7 @@ function openOverlay(kind,title,bodyFn,actions){
   return o;
 }
 function paintOverlay(o){
-  const {el,kind}=o;
+  const {el,kind}=o;setTimeout(()=>normHeadings(el,2),0);
   if(kind==='drawer'){el.innerHTML=`<header><h2 id="${o.tid}">${esc(o.title)}</h2><button class="iconbtn" data-act="closeov" aria-label="Close">${ico('x')}</button></header><div class="body">${o.bodyFn()}</div>`}
   else{el.innerHTML=`<header><h2 id="${o.tid}">${esc(o.title)}</h2></header><div class="body">${o.bodyFn()}</div><footer>${(o.actions||[]).map((a,i)=>`<button class="btn ${a.kind||''}" data-ovact="${i}">${esc(a.label)}</button>`).join('')}</footer>`;
     $$('[data-ovact]',el).forEach(b=>b.onclick=()=>{const a=o.actions[+b.dataset.ovact];const r=a.onClick?a.onClick(el):true;if(r!==false)closeOverlay()})}
@@ -319,9 +319,12 @@ function refreshOverlays(){OV.forEach(o=>{if(o.kind==='drawer')paintOverlay(o)})
 function drawer(title,bodyFn){return openOverlay('drawer',title,bodyFn)}
 function dialog(title,bodyFn,actions){return openOverlay('dialog',title,typeof bodyFn==='function'?bodyFn:()=>bodyFn,actions)}
 let toastT;
+/* One persistent polite live region (created once, emptied to hide) so every message is announced. Pauses while hovered or focused. */
 function toast(msg,undo){
-  let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.className='toast';t.setAttribute('role','status');document.body.appendChild(t)}
-  t.innerHTML=`<span>${esc(msg)}</span>${undo?'<button type="button">Undo</button>':''}`;t.style.display='flex';
-  if(undo)t.querySelector('button').onclick=()=>{undo();t.style.display='none'};
-  clearTimeout(toastT);toastT=setTimeout(()=>{t.style.display='none'},undo?7000:4200);
+  let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.className='toast';t.setAttribute('role','status');t.setAttribute('aria-live','polite');t.setAttribute('aria-atomic','true');document.body.appendChild(t);
+    const stop=()=>clearTimeout(toastT),arm=()=>{clearTimeout(toastT);toastT=setTimeout(()=>{t.innerHTML=''},t.querySelector('button')?7000:4200)};
+    t.addEventListener('mouseenter',stop);t.addEventListener('focusin',stop);t.addEventListener('mouseleave',arm);t.addEventListener('focusout',arm)}
+  t.innerHTML=`<span>${esc(msg)}</span>${undo?'<button type="button">Undo</button>':''}`;
+  if(undo)t.querySelector('button').onclick=()=>{undo();t.innerHTML=''};
+  clearTimeout(toastT);toastT=setTimeout(()=>{t.innerHTML=''},undo?7000:4200);
 }

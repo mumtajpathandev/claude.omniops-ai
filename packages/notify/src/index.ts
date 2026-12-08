@@ -23,7 +23,9 @@ export const APPROVAL_REQUEST_ACTIONS = new Set(['stale.initiate', 'upload.submi
 export const APPROVAL_DECISION_ACTIONS = new Set(['stale.approve', 'stale.reject', 'upload.approve', 'upload.reject']);
 
 /** Changes to tenant settings or administrators: every tenant administrator and the super administrator is told (NTF-010). */
-export const ADMIN_ACTIONS = new Set(['tenant.notification-config', 'tenant.role-grant', 'tenant.role-revoke', 'tenant.super-admin-transfer']);
+export const ADMIN_ACTIONS = new Set(['tenant.notification-config', 'tenant.role-grant', 'tenant.role-revoke', 'tenant.super-admin-transfer',
+  // Sign-in and directory settings, SCIM token rotation, people who left and failed directory syncs (IDN-012).
+  'tenant.identity-config', 'tenant.scim-token', 'identity.leavers', 'identity.sync-failed']);
 
 export interface Context {
   /** Everyone in the event's tenant. */

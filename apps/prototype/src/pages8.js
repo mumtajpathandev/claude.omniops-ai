@@ -66,9 +66,9 @@ pages.ownership=()=>{
  const orphNames=[...st.orphA,...st.orphS].slice(0,3).map(i=>i.name).join(', ');
  return head({crumb:'Governance / Ownership and tagging',answer,sub:`Spend nobody owns cannot be reduced, secured or retired by anyone. Every asset needs an owner and five tags: owner, team, environment, cost centre and tier. A blank or placeholder owner counts as no owner. SAMPLE data: the real estate figure comes with discovery.`,actions:btn('Export CSV',{act:'own8-export',icon:'download'})})
  +ledger([
-  {l:'Ownership coverage',v:`${st.pct==null?'—':st.pct+'%'}`,n:`${N(st.owned)} of ${N(st.n)} assets have an owner`,viz:meter([{p:st.pct||0,c:'#1f8a4c'}],`${st.pct} percent of assets have an owner`)},
-  {l:'Required-tag coverage',v:`${st.tagPct==null?'—':st.tagPct+'%'}`,n:`${N(st.full)} of ${N(st.n)} carry all five tags. Most often missing: ${OWN8_TAG_L[OWN8_TAGS.slice().sort((a,b)=>st.byTag[b]-st.byTag[a])[0]]} (${Math.max(...Object.values(st.byTag))})`,viz:meter([{p:st.tagPct||0,c:'#257de0'}],`${st.tagPct} percent of assets carry every required tag`)},
-  {l:'Unowned spend a month',v:usdK(st.amtA),n:`${st.spendPct==null?'—':st.spendPct+'%'} of asset spend, ${st.unA.length} assets${st.unS.length?`. Plus ${usdK(st.amtS)} on ${st.unS.length} unowned system${st.unS.length>1?'s':''}`:''}`,viz:meter([{p:st.spendPct||0,c:'#c0392b'}],`${st.spendPct} percent of asset spend has no owner`)},
+  {l:'Ownership coverage',v:`${st.pct==null?'—':st.pct+'%'}`,n:`${N(st.owned)} of ${N(st.n)} assets have an owner`,viz:meter([{p:st.pct||0,c:'var(--ok)'}],`${st.pct} percent of assets have an owner`)},
+  {l:'Required-tag coverage',v:`${st.tagPct==null?'—':st.tagPct+'%'}`,n:`${N(st.full)} of ${N(st.n)} carry all five tags. Most often missing: ${OWN8_TAG_L[OWN8_TAGS.slice().sort((a,b)=>st.byTag[b]-st.byTag[a])[0]]} (${Math.max(...Object.values(st.byTag))})`,viz:meter([{p:st.tagPct||0,c:'var(--series)'}],`${st.tagPct} percent of assets carry every required tag`)},
+  {l:'Unowned spend a month',v:usdK(st.amtA),n:`${st.spendPct==null?'—':st.spendPct+'%'} of asset spend, ${st.unA.length} assets${st.unS.length?`. Plus ${usdK(st.amtS)} on ${st.unS.length} unowned system${st.unS.length>1?'s':''}`:''}`,viz:meter([{p:st.spendPct||0,c:'var(--bad)'}],`${st.spendPct} percent of asset spend has no owner`)},
   {l:'Orphaned Tier 0 and Tier 1',v:String(st.orph),n:st.orph?`No owner: ${esc(orphNames)}${st.orph>3?' and more':''}`:'Every Tier 0 and Tier 1 item has an owner'}])
  +`<section class="panel" style="margin-top:22px"><div class="ph"><div><h3>Assets and systems to fix</h3><p class="q">${rows.length} of them lack an owner or a required tag. Assign an owner here and the tier checklist updates at once. ${dlg.ok?'':esc(dlg.reason)}</p></div></div>
   <div class="filters" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 12px">
@@ -138,7 +138,7 @@ function trd8Change(cur,prev,m){
 }
 function trd8Chart(key,data,labels,m,extra={}){
  const v=data[key].slice(-TRD8.months),lab=labels.slice(-TRD8.months),lo=Math.min(...v),hi=Math.max(...v);
- return chart(Object.assign({key:'trd8-'+key,type:'line',title:m.title,summary:`${m.title}, last ${TRD8.months} months (sample): lowest ${m.fmt(lo)}, highest ${m.fmt(hi)}, this month ${m.fmt(v[v.length-1])}.`,labels:lab,series:[{name:m.title,values:v,color:'#257de0'}],legend:false,endLabel:true,h:170,fmt:m.fmt,tick:m.unit==='money'?m.fmt:(x=>Math.round(x)+'%')},extra));
+ return chart(Object.assign({key:'trd8-'+key,type:'line',title:m.title,summary:`${m.title}, last ${TRD8.months} months (sample): lowest ${m.fmt(lo)}, highest ${m.fmt(hi)}, this month ${m.fmt(v[v.length-1])}.`,labels:lab,series:[{name:m.title,values:v,color:'var(--series)'}],legend:false,endLabel:true,h:170,fmt:m.fmt,tick:m.unit==='money'?m.fmt:(x=>Math.round(x)+'%')},extra));
 }
 function trd8TeamRows(){
  const pr=programRoll(),sys=SYSTEMS;
@@ -159,9 +159,9 @@ pages.trends=()=>{
  const answer=`Over the last ${n} months Tier 0 compliance went from ${sl('t0')[0]}% to ${cur('t0')}%, ownership coverage from ${sl('own')[0]}% to ${cur('own')}%, and verified saving from ${usdK(sl('saving')[0])} to ${usdK(cur('saving'))} a month.`;
  const seg=`<div class="seg" role="group" aria-label="Time range in months">${[3,6,12].map(m=>`<button data-act="trd8-range" data-id="${m}" aria-pressed="${n===m}">${m} months</button>`).join('')}</div>`;
  const tiles=['spend','saving','t0','t1','own','rb'].map(k=>{const m=TRD8_M.find(x=>x.key===k),c=trd8Change(cur(k),prev(k),m);
-  return {l:m.title,v:m.fmt(cur(k)),n:`Last month ${m.fmt(prev(k))}. <span class="trd8-chg ${c.cls}"><span aria-hidden="true">${c.arrow}</span> ${esc(c.words)}</span>`,viz:k==='spend'?meter([{p:cur('spend')/Math.max(cur('spend'),cur('budget'))*100,c:'#257de0'}],`Spend ${usdK(cur('spend'))} against budget ${usdK(cur('budget'))}`,cur('budget')/Math.max(cur('spend'),cur('budget'))*100):undefined}});
+  return {l:m.title,v:m.fmt(cur(k)),n:`Last month ${m.fmt(prev(k))}. <span class="trd8-chg ${c.cls}"><span aria-hidden="true">${c.arrow}</span> ${esc(c.words)}</span>`,viz:k==='spend'?meter([{p:cur('spend')/Math.max(cur('spend'),cur('budget'))*100,c:'var(--series)'}],`Spend ${usdK(cur('spend'))} against budget ${usdK(cur('budget'))}`,cur('budget')/Math.max(cur('spend'),cur('budget'))*100):undefined}});
  const spendChart=()=>{const b=data.budget.slice(-n),s=sl('spend'),lab=short.slice(-n);
-  return chart({key:'trd8-spend',type:'line',title:'Total spend and budget',summary:`Total spend against budget, last ${n} months (sample): spend this month ${usdK(cur('spend'))}, budget ${usdK(cur('budget'))}.`,labels:lab,series:[{name:'Spend',values:s,color:'#257de0'},{name:'Budget',values:b,color:'#5a646e'}],legend:[{name:'Spend',color:'#257de0'},{name:'Budget',color:'#5a646e'}],endLabel:false,h:170,fmt:usdK,tick:usdK})};
+  return chart({key:'trd8-spend',type:'line',title:'Total spend and budget',summary:`Total spend against budget, last ${n} months (sample): spend this month ${usdK(cur('spend'))}, budget ${usdK(cur('budget'))}.`,labels:lab,series:[{name:'Spend',values:s,color:'var(--series)'},{name:'Budget',values:b,color:'var(--muted)'}],legend:[{name:'Spend',color:'var(--series)'},{name:'Budget',color:'var(--muted)'}],endLabel:false,h:170,fmt:usdK,tick:usdK})};
  const card=(key,title,qs,body,head_)=>`<section class="panel trd8-card"><div class="ph"><div><h3>${title}</h3><p class="q">${qs}</p></div><div class="acts">${tableBtn('trd8-'+key)}</div></div>${head_?`<h4 class="usg-h">${head_}</h4>`:''}${body}</section>`;
  const mt=k=>TRD8_M.find(x=>x.key===k);
  const small=`<div class="trd8-grid">

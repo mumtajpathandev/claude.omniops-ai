@@ -21,8 +21,18 @@ declare module 'node:assert/strict' {
   export default assert;
 }
 declare module 'node:crypto' {
-  export function createHash(alg: string): { update(s: string | Uint8Array): { digest(enc: 'hex'): string } };
+  export function createHash(alg: string): { update(s: string | Uint8Array): { digest(enc: 'hex'): string; digest(enc: 'base64url'): string; digest(): Uint8Array } };
+  export function createHmac(alg: string, key: string | Uint8Array): { update(s: string | Uint8Array): { digest(enc: 'base64url'): string } };
   export function randomUUID(): string;
+  export function randomBytes(n: number): Uint8Array & { toString(enc?: string): string };
+  export function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean;
+  /** Identity (SSO) support: verifying and, in tests, signing JSON Web Tokens. */
+  export type KeyObject = { type: string; export(o: { format: 'jwk' } | { format: 'pem'; type: string }): any };
+  export function createPublicKey(o: { key: unknown; format: 'jwk' } | string): KeyObject;
+  export function createPrivateKey(o: string | { key: string }): KeyObject;
+  export function generateKeyPairSync(type: 'rsa' | 'ec', o: { modulusLength?: number; namedCurve?: string }): { publicKey: KeyObject; privateKey: KeyObject };
+  export function verify(alg: string | null, data: Uint8Array, key: KeyObject | { key: KeyObject; dsaEncoding?: 'ieee-p1363' | 'der' }, sig: Uint8Array): boolean;
+  export function sign(alg: string | null, data: Uint8Array, key: KeyObject | { key: KeyObject; dsaEncoding?: 'ieee-p1363' | 'der' }): Uint8Array;
 }
 declare module 'node:http' {
   export interface IncomingMessage { method?: string; url?: string; headers: Record<string, string | string[] | undefined>; on(ev: string, cb: (...a: any[]) => void): void; }
@@ -38,9 +48,12 @@ declare module 'node:fs' {
   export function readdirSync(p: string): string[];
   export function existsSync(p: string): boolean;
   export function mkdirSync(p: string, o?: { recursive?: boolean }): void;
+  export function writeFileSync(p: string, d: string): void;
+  export function rmSync(p: string, o?: { recursive?: boolean; force?: boolean }): void;
 }
 declare module 'node:path' {
   export function dirname(p: string): string;
+  export function join(...p: string[]): string;
 }
 declare module 'node:sqlite' {
   export class DatabaseSync {
@@ -52,9 +65,14 @@ declare module 'node:sqlite' {
 }
 declare const process: { env: Record<string, string | undefined>; argv: string[]; exit(c?: number): never; cwd(): string };
 declare const console: { log(...a: unknown[]): void; error(...a: unknown[]): void };
-declare function fetch(url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }): Promise<{ status: number; json(): Promise<any>; text(): Promise<string> }>;
+declare function fetch(url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }): Promise<{ status: number; headers: { get(k: string): string | null }; json(): Promise<any>; text(): Promise<string> }>;
 declare function setTimeout(fn: () => void, ms: number): unknown;
-declare class URL { constructor(u: string, base?: string); pathname: string; searchParams: { get(k: string): string | null } }
+declare class URLSearchParams { constructor(init?: Record<string, string> | string); get(k: string): string | null; set(k: string, v: string): void; toString(): string }
+declare class URL { constructor(u: string, base?: string); pathname: string; hostname: string; protocol: string; search: string; hash: string; username: string; password: string; searchParams: URLSearchParams; toString(): string }
+declare const Buffer: {
+  from(s: string | Uint8Array, enc?: 'utf8' | 'base64' | 'base64url' | 'hex'): Uint8Array & { toString(enc?: 'utf8' | 'base64' | 'base64url' | 'hex'): string };
+  concat(l: Uint8Array[]): Uint8Array;
+};
 
 declare module 'node:zlib' {
   export function inflateRawSync(b: Uint8Array): Uint8Array;

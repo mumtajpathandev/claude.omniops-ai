@@ -17,6 +17,8 @@ import { clientConfig, fingerprintOf, transition as mcpMove, validateEntry as va
 import { deliver, digestOf, disposition, mailerFor, validatePrefs, notificationsFor, OutboxMailer, SENDABLE, validateMailConfig, buildExecutiveDigest, executiveNotification, executiveRecipients, isoWeek, ASSET_CHANGE_ACTIONS, type Mailer } from '@omniops/notify';
 import type { Directory } from './auth.ts';
 import { Store, type UploadRecord } from './store.ts';
+import type { IdentityFactory, IdentityModule } from './identity/module.ts';
+import { refreshScorecard, scorecardView } from './scorecard.ts';
 
 export interface Deps {
   store: Store;
@@ -33,9 +35,13 @@ export interface Deps {
    * The organisation's identity source (SSO claims, Microsoft Graph / Teams, SCIM, Google Workspace). Anyone it vouches for who is
    * not yet known gets the default **viewer** access: level L1, no named roles, read access only (ROL-014, ROL-015).
    */
-  identify?: (id: string) => { tenantId: string; email?: string } | undefined;
+  identify?: (id: string) => { tenantId: string; email?: string; level?: Principal['role'] } | undefined;
   /** Address of the app with no trailing slash, used for links in the weekly executive digest (DIG-001). Empty gives relative links. */
   appUrl?: string;
+  /** Per-tenant single sign-on, SCIM and directory sync (DEC-22). Leave out to switch all of it off. */
+  identity?: IdentityFactory;
+  /** False refuses the development `x-principal` header, for a deployment that signs people in with single sign-on only. Default true. */
+  devLogin?: boolean;
 }
 
 class HttpError extends Error {
@@ -47,7 +53,7 @@ const MIN = 60_000;
 /** Largest request body in characters: a 10 MB file as base64 plus headroom (DAT-029). */
 const MAX_BODY = 15_000_000;
 
-export function createApp(deps: Deps): { server: Server; sink: RecordSink; watermarks: WatermarkStore; failures: FailureTracker; mailer: Mailer; idle: () => Promise<void> } {
+export function createApp(deps: Deps): { server: Server; sink: RecordSink; watermarks: WatermarkStore; failures: FailureTracker; mailer: Mailer; identity: IdentityModule | undefined; idle: () => Promise<void> } {
   const { store, directory } = deps;
   const clock: Clock = deps.clock ?? { now: () => Date.now() };
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => { setTimeout(r, ms); }));
@@ -82,6 +88,8 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
       inflight.add(job);
     }
   };
+
+  const idn = deps.identity?.({ store, directory, audit, now: nowDate, ...(deps.secret ? { secret: deps.secret } : {}) });
 
   function need(p: Principal, action: Action, tenantId: string, extra: { initiatorId?: string; role?: RoleName } = {}): void {
     const d = authorize(p, action, { tenantId, ...extra });
@@ -120,16 +128,22 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
     const method = req.method!;
     if (method === 'GET' && path === '/v1/health') return { status: 200, json: { ok: true } };
 
-    const pid = req.headers['x-principal'];
+    // Public identity routes: OIDC sign-in and inbound SCIM (their own bearer token). Everything else needs a person.
+    if (idn) {
+      const r = await idn.publicRoute({ method, path, query: url.searchParams, headers: req.headers, body });
+      if (r) return r;
+    }
+    const pid = idn?.bearerPrincipal(req.headers['authorization']) ?? (deps.devLogin === false ? undefined : req.headers['x-principal']);
     let found = typeof pid === 'string' ? directory.get(pid) : undefined;
     if (!found && typeof pid === 'string') {
-      const who = deps.identify?.(pid);
-      if (who) { found = { id: pid, tenantId: who.tenantId, role: 'L1', ...(who.email ? { email: who.email } : {}) }; directory.set(pid, found); }
+      const who = (deps.identify ?? idn?.identify)?.(pid);
+      if (who) { found = { id: pid, tenantId: who.tenantId, role: who.level ?? 'L1', ...(who.email ? { email: who.email } : {}) }; directory.set(pid, found); }
     }
     if (!found) throw new HttpError(401, 'UNAUTHENTICATED', 'Unknown or missing principal.');
     const p = resolve(found);
     const seg = path.split('/').filter(Boolean); // ['v1', ...]
     if (seg[0] !== 'v1') throw new HttpError(404, 'NOT_FOUND', 'Not found.');
+    if (idn) { const r = await idn.authedRoute(p, { method, path, query: url.searchParams, headers: req.headers, body }); if (r) return r; }
 
     // ---- catalog ----
     if (seg[1] === 'types') {
@@ -295,6 +309,8 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
       if (seg[3] === 'send') { need(p, 'tenant.config', p.tenantId); return { status: 200, json: await sendExecutiveDigest(p, body.anyDay === true) }; }
     }
 
+    // The scorecard is computed from the tenant's imported data and is readable by any signed-in member of that tenant (SMP-005).
+    if (seg[1] === 'scorecard' && seg.length === 2 && method === 'GET') { need(p, 'view', p.tenantId); return { status: 200, json: scorecardView(store, p.tenantId, clock.now()) }; }
     if (seg[1] === 'audit' && method === 'GET') { need(p, 'audit.read', p.tenantId); return { status: 200, json: store.listAudit(p.tenantId) }; }
     throw new HttpError(404, 'NOT_FOUND', 'Not found.');
   }
@@ -447,6 +463,7 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
       const next = save({ ...up, status: 'undone', skipped, decidedBy: p.id, decidedAt: nowDate().toISOString(), ...(reason ? { reason } : {}) },
         line('undone', `${p.id} undid the upload: ${restored} restored, ${skipped.length} skipped because they changed again${skipped.length ? ` (${skipped.join(', ')})` : ''}.`, skipped.length ? 'warning' : 'info'));
       audit(auditEvent(p.tenantId, p.id, 'upload.undo', up.id, `${up.fileName}: restored ${restored}, skipped ${skipped.length}`, nowDate()));
+      refreshScorecard(store, p.tenantId, clock.now());
       return uploadView(next);
     }
     need(p, 'import.approve', p.tenantId, { initiatorId: up.submittedBy });
@@ -478,6 +495,7 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
       line('applied', `${applied.length} asset(s) written; before and after values kept for undo.`));
     audit(auditEvent(p.tenantId, p.id, 'upload.approve', up.id, `${up.fileName}`, nowDate()));
     audit(auditEvent(p.tenantId, p.id, 'upload.apply', up.id, `${up.fileName}: ${applied.length} asset(s) changed`, nowDate()));
+    refreshScorecard(store, p.tenantId, clock.now()); // the digest reads what the imported data says, not a figure someone typed (SMP-004)
     return uploadView(next);
   }
   const sorted = (o: Record<string, string>) => Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1));
@@ -628,6 +646,6 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
     res.writeHead(status, { 'content-type': 'application/json' });
     res.end(JSON.stringify(json));
   });
-  return { server, sink, watermarks, failures, mailer, idle: async () => { await Promise.all([...inflight]); } };
+  return { server, sink, watermarks, failures, mailer, identity: idn, idle: async () => { await Promise.all([...inflight]); } };
 }
 export { slug };

@@ -12,23 +12,24 @@ const NAV=[
 const TITLES=Object.fromEntries(NAV.flatMap(g=>g[1]).map(([id,l,i])=>[id,{l,i}]));TITLES.dataset={l:'Data set',i:'box'};
 
 function navBadge(id){
-  if(id==='approvals'){const n=mine().length;return n?`<span class="badge" aria-label="${n} need you">${n}</span>`:''}
-  if(id==='programs'){const n=D.initiatives.filter(i=>i.status==='delivered'&&can('program.confirm',{i}).ok).length;return n?`<span class="badge" aria-label="${n} to confirm">${n}</span>`:''}
-  if(id==='imports'){const n=D.imports.filter(i=>i.state==='PENDING'&&can('import.approve',{i}).ok).length;return n?`<span class="badge" aria-label="${n} need you">${n}</span>`:''}
-  if(id==='integrations'){const n=allSources().filter(s=>s.status!=='ok').length;return n?`<span class="badge soft" aria-label="${n} need attention">${n}</span>`:''}
+  if(id==='approvals'){const n=mine().length;return n?`<span class="badge">${n}<span class="vh"> need you</span></span>`:''}
+  if(id==='programs'){const n=D.initiatives.filter(i=>i.status==='delivered'&&can('program.confirm',{i}).ok).length;return n?`<span class="badge">${n}<span class="vh"> to confirm</span></span>`:''}
+  if(id==='imports'){const n=D.imports.filter(i=>i.state==='PENDING'&&can('import.approve',{i}).ok).length;return n?`<span class="badge">${n}<span class="vh"> need you</span></span>`:''}
+  if(id==='integrations'){const n=allSources().filter(s=>s.status!=='ok').length;return n?`<span class="badge soft">${n}<span class="vh"> need attention</span></span>`:''}
   return '';
 }
 function navHtml(){
-  return `<div class="brand"><span class="mark">${ico('layers',16)}</span>OmniOps AI</div>`+NAV.map(([g,items])=>`<nav class="ngroup" aria-label="${g}"><h2>${g}</h2>${items.map(([id,l,i])=>`<button class="nlink" data-act="go" data-go="${id}" ${S.page===id?'aria-current="page"':''}>${ico(i,18)}<span>${l}</span>${navBadge(id)}</button>`).join('')}</nav>`).join('');
+  return `<div class="brand"><span class="mark" aria-hidden="true">${ico('layers',16)}</span>OmniOps AI</div>`+NAV.map(([g,items])=>`<div class="ngroup" role="group" aria-labelledby="ng-${g}"><div class="gt" id="ng-${g}">${g}</div>${items.map(([id,l,i])=>`<a class="nlink" href="#${id}" data-act="go" data-go="${id}" ${S.page===id?'aria-current="page"':''}>${ico(i,18)}<span>${l}</span>${navBadge(id)}</a>`).join('')}</div>`).join('');
 }
 function topHtml(){
   const u=me(),n=mine().length;
-  return `<button class="iconbtn menubtn" data-act="menu" aria-label="Open navigation">${ico('more',20)}</button>
+  return `<button class="iconbtn menubtn" data-act="menu" aria-label="Navigation menu" aria-controls="nav" aria-expanded="${$('#nav')?$('#nav').classList.contains('open'):false}">${ico('more',20)}</button>
   <button class="cmdbtn" data-act="cmdk" aria-label="Search or jump to anything">${ico('search',16)}<span>Search assets, pages and actions</span><kbd>Ctrl K</kbd></button><div class="grow"></div>
   <span class="sample" title="All data in this prototype is invented sample data.">${ico('info',14)}<span>SAMPLE <span class="long">data</span></span></span>
   <button class="iconbtn fbbtn" data-act="fb-open" aria-label="Report a problem or suggest a change" title="Report a problem or suggest a change">${ico('alert',20)}</button>
+  <div style="position:relative"><button class="iconbtn" data-act="theme" aria-haspopup="menu" aria-expanded="${S.menu==='theme'}" aria-label="Colour theme: ${themeLabel()}" title="Colour theme: ${themeLabel()}">${ico('theme',20)}</button>${S.menu==='theme'?themePop():''}</div>
   <button class="iconbtn" data-act="rail" aria-label="Decisions for you${n?`, ${n} waiting`:''}" aria-pressed="${S.rail}">${ico('checkc',20)}${n?`<span class="badge">${n}</span>`:''}</button>
-  <div style="position:relative"><button class="who" data-act="who" aria-haspopup="true" aria-expanded="${S.menu==='who'}"><span class="av" aria-hidden="true">${esc(u.name.split(' ').map(x=>x[0]).join(''))}</span><span class="nm">${esc(u.name)} · ${esc(u.role)}</span>${ico('chevd',14)}</button>${S.menu==='who'?whoPop():''}</div>`;
+  <div style="position:relative"><button class="who" data-act="who" aria-haspopup="menu" aria-expanded="${S.menu==='who'}" aria-label="${esc(u.name)}, ${esc(u.role)}. Switch demo user"><span class="av" aria-hidden="true">${esc(u.name.split(' ').map(x=>x[0]).join(''))}</span><span class="nm">${esc(u.name)} · ${esc(u.role)}</span>${ico('chevd',14)}</button>${S.menu==='who'?whoPop():''}</div>`;
 }
 function whoPop(){
   return `<div class="pop" role="menu" aria-label="Switch demo user"><p>Demo only. Switch person to see how permissions change what you can do.</p>${USERS.map(u=>`<button class="opt" role="menuitemradio" aria-checked="${u.id===S.uid}" data-act="user" data-id="${u.id}"><span class="av" aria-hidden="true">${esc(u.name.split(' ').map(x=>x[0]).join(''))}</span><span><b style="display:block;font-size:14px">${esc(u.name)} · ${u.role}</b><span class="muted sm">${esc(u.title)}</span></span>${u.id===S.uid?ico('check',16):''}</button>`).join('')}</div>`;
@@ -41,6 +42,24 @@ function railHtml(){
   <div style="margin-top:14px">${btn('Open Approval Centre',{act:'go',attrs:'data-go="approvals"',sm:1,icon:'ext'})}</div></div>`;
 }
 
+/* ---------- heading levels: pages mix h3/h4 without h2; give assistive tech a gap-free outline ---------- */
+function normHeadings(root,start){
+  const hs=$$('h1,h2,h3,h4,h5,h6',root);if(!hs.length)return;
+  const lv=[...new Set(hs.map(h=>+h.tagName[1]))].sort((a,b)=>a-b),map=Object.fromEntries(lv.map((l,i)=>[l,start+i]));
+  hs.forEach(h=>{const n=+h.tagName[1],e=map[n];if(e!==n)h.setAttribute('aria-level',e);else h.removeAttribute('aria-level')});
+}
+/* ---------- repeated row actions ("Open", "Review", "Confirm" x10): add the row's name so each button is unique to a screen reader ---------- */
+function nameRowActions(root){
+  const rows=$$('tbody tr, .li, .rcard',root),cnt={};
+  const btns=rows.flatMap(r=>$$('button:not([aria-label]),a[href]:not([aria-label])',r).map(b=>[b,r]));
+  btns.forEach(([b])=>{const t=b.textContent.trim().replace(/\s+/g,' ');if(t)cnt[t]=(cnt[t]||0)+1});
+  btns.forEach(([b,r])=>{
+    const t=b.textContent.trim().replace(/\s+/g,' ');if(!t||cnt[t]<2||b.closest('th'))return;
+    const lead=r.matches('tr')?(r.querySelector('td:first-child .rowlink')||r.querySelector('td:first-child b')||r.querySelector('td:first-child')||r):(r.querySelector('.rowlink,b,strong')||r.firstElementChild||r);
+    let c=(lead.cloneNode(true));c.querySelectorAll('svg,.vh,button').forEach(x=>x.remove());c=c.textContent.trim().replace(/\s+/g,' ').slice(0,60);
+    if(c&&c!==t)b.setAttribute('aria-label',t+': '+c);
+  });
+}
 /* ---------- render ---------- */
 let lastFocus=null;
 function render(){
@@ -52,7 +71,7 @@ function render(){
   $('#nav').innerHTML=navHtml();
   $('#top').innerHTML=topHtml();
   const rail=$('#rail');rail.className='rail'+(S.rail?' open':'');rail.innerHTML=S.rail?railHtml():'';
-  $('#main-in').innerHTML=(pages[S.page]||pages.dashboard)();
+  $('#main-in').innerHTML=(pages[S.page]||pages.dashboard)();normHeadings($('#main-in'),1);nameRowActions($('#main-in'));
   document.title=`${(TITLES[S.page]||{l:'OmniOps AI'}).l} · OmniOps AI (sample data)`;
   drawCharts();refreshOverlays();
   if(fid&&$('#'+fid)){const e=$('#'+fid);e.focus();if(st!=null&&e.setSelectionRange)try{e.setSelectionRange(st,st)}catch(x){}}
@@ -108,7 +127,7 @@ function openCmdk(){
   if($('.cmdk'))return;
   const prev=document.activeElement,scrim=document.createElement('div');scrim.className='scrim';
   const el=document.createElement('div');el.className='cmdk';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Search and jump');
-  el.innerHTML=`<input id="cmdq" role="combobox" aria-expanded="true" aria-controls="cmdl" aria-autocomplete="list" placeholder="Search assets, pages and actions" autocomplete="off"><ul id="cmdl" role="listbox"></ul><footer><span><kbd>↑</kbd> <kbd>↓</kbd> to move</span><span><kbd>Enter</kbd> to open</span><span><kbd>Esc</kbd> to close</span></footer>`;
+  el.innerHTML=`<input id="cmdq" role="combobox" aria-label="Search assets, pages and actions" aria-expanded="true" aria-controls="cmdl" aria-autocomplete="list" placeholder="Search assets, pages and actions" autocomplete="off"><ul id="cmdl" role="listbox" aria-label="Results"></ul><div id="cmdn" class="vh" role="status" aria-live="polite"></div><footer><span><kbd>↑</kbd> <kbd>↓</kbd> to move</span><span><kbd>Enter</kbd> to open</span><span><kbd>Esc</kbd> to close</span></footer>`;
   document.body.append(scrim,el);
   let items=[],idx=0;
   const close=()=>{el.remove();scrim.remove();document.removeEventListener('keydown',kd,true);prev&&document.contains(prev)&&prev.focus()};
@@ -122,6 +141,7 @@ function openCmdk(){
   };
   const paint=()=>{
     let g='';$('#cmdl').innerHTML=items.length?items.map((it,i)=>{const h=it.g!==g?`<li class="grp" role="presentation">${it.g}</li>`:'';g=it.g;return h+`<li role="option" id="co${i}" data-i="${i}" aria-selected="${i===idx}">${esc(it.l)}<span class="k">${esc(it.k)}</span></li>`}).join(''):'<li class="grp" role="presentation">No matches. Try an asset name or a page.</li>';
+    $('#cmdn').textContent=items.length?items.length+' '+plural(items.length,'result')+'. Use the arrow keys to move.':'No matches.';
     const a=$('#co'+idx);a&&(a.scrollIntoView({block:'nearest'}),$('#cmdq').setAttribute('aria-activedescendant','co'+idx));
   };
   const pick=i=>{const it=items[i];if(!it)return;close();it.run()};
@@ -172,7 +192,7 @@ const A={
  obs:t=>{S.obsSrc=t.dataset.id;S._keep=1;render()},
  ctable:t=>{const k=t.dataset.id;TV[k]=!TV[k];S._keep=1;render()},
  export:t=>doExport(t.dataset.id),
- menu:()=>{$('#nav').classList.toggle('open');document.body.classList.toggle('navopen')},
+ menu:()=>{const o=$('#nav').classList.toggle('open');document.body.classList.toggle('navopen',o);const b=$('.menubtn');b&&b.setAttribute('aria-expanded',o);if(o){const f=$('#nav .nlink[aria-current=page]')||$('#nav .nlink');f&&f.focus()}},
  cmdk:()=>openCmdk(),
  rail:()=>{S.rail=!S.rail;render()},
  who:()=>{S.menu=S.menu==='who'?null:'who';render();if(S.menu){const f=$('.pop .opt[aria-checked="true"]');f&&f.focus()}},
@@ -290,7 +310,8 @@ function confirmLeave(){return true}
 document.addEventListener('click',e=>{
   const dis=e.target.closest('[aria-disabled="true"]');
   if(dis){e.preventDefault();e.stopPropagation();const w=dis.dataset.why;if(w)toast(w);return}
-  if(S.menu&&!e.target.closest('.pop')&&!e.target.closest('[data-act="who"]')){S.menu=null;render()}
+  if(document.body.classList.contains('navopen')&&!e.target.closest('#nav,.menubtn'))A.menu();
+  if(S.menu&&!e.target.closest('.pop')&&!e.target.closest('[data-act="who"],[data-act="theme"]')){S.menu=null;render()}
   const t=e.target.closest('[data-act]');if(!t)return;
   if(t.matches('a'))e.preventDefault();
   const f=A[t.dataset.act];if(f){if(t.matches('.scrim'))return f(t);f(t)}
@@ -302,7 +323,8 @@ document.addEventListener('keydown',e=>{
     const g=e.target.closest&&e.target.closest('g[data-act]');
     if(g&&e.target===g){e.preventDefault();const f=A[g.dataset.act];f&&f(g)}
   }
-  if(e.key==='Escape'){if(S.menu){S.menu=null;render();const b=$('.who');b&&b.focus();return}if(OV.length&&!$('.cmdk')){closeOverlay();return}}
+  if(e.key==='Escape'&&document.body.classList.contains('navopen')&&!OV.length&&!$('.cmdk')){e.preventDefault();A.menu();const b=$('.menubtn');b&&b.focus();return}
+  if(e.key==='Escape'){if(S.menu){const sel=S.menu==='theme'?'[data-act="theme"]':'.who';S.menu=null;render();const b=$(sel);b&&b.focus();return}if(OV.length&&!$('.cmdk')){closeOverlay();return}}
   const typing=/INPUT|TEXTAREA|SELECT/.test((e.target.tagName||''));
   if((e.key==='k'&&(e.ctrlKey||e.metaKey))||(e.key==='/'&&!typing&&!e.ctrlKey&&!e.metaKey)){e.preventDefault();openCmdk()}
 });
@@ -341,6 +363,29 @@ function runDataset(id){
     audit('Collector for '+d.name,first?'First discovery finished (full read)':'Discovery finished (incremental)',d.name,N(n)+' records');
     render();toast(`${d.name}: ${N(n)} records ${first?'read in full':'read since the previous run'}.`)},1500);
 }
+/* ---------- theme: System / Light / Dark (release 1.1) ---------- */
+IC.theme='<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/>';
+const THEMES=[['system','System','Follows your device setting'],['light','Light','Always light'],['dark','Dark','Always dark']];
+function themePref(){const v=store.get('omniops.theme','system');return v==='light'||v==='dark'?v:'system'}
+function themeLabel(){return THEMES.find(t=>t[0]===themePref())[1]}
+function applyTheme(v){const r=document.documentElement;if(v==='light'||v==='dark')r.setAttribute('data-theme',v);else r.removeAttribute('data-theme')}
+function themePop(){
+  const cur=themePref();
+  return `<div class="pop themepop" role="menu" aria-label="Colour theme">${THEMES.map(([k,l,d])=>`<button class="opt" role="menuitemradio" aria-checked="${k===cur}" data-act="theme-set" data-id="${k}"><span><b style="display:block;font-size:14px">${l}</b><span class="muted sm">${d}</span></span>${k===cur?ico('check',16):''}</button>`).join('')}</div>`;
+}
+A.theme=()=>{S.menu=S.menu==='theme'?null:'theme';render();if(S.menu){const f=$('.themepop .opt[aria-checked="true"]');f&&f.focus()}};
+A['theme-set']=t=>{const v=t.dataset.id;store.set('omniops.theme',v);applyTheme(v);S.menu=null;render();toast('Colour theme: '+themeLabel()+'.');const b=$('[data-act="theme"]');b&&b.focus()};
+/* arrow-key movement inside the two small menus (menu pattern) */
+document.addEventListener('keydown',e=>{
+  const pop=e.target.closest&&e.target.closest('.pop[role=menu]');if(!pop)return;
+  const items=$$('[role^=menuitem]',pop),i=items.indexOf(document.activeElement);if(i<0)return;
+  let j=null;if(e.key==='ArrowDown')j=(i+1)%items.length;else if(e.key==='ArrowUp')j=(i-1+items.length)%items.length;else if(e.key==='Home')j=0;else if(e.key==='End')j=items.length-1;
+  if(j!=null){e.preventDefault();items[j].focus()}
+});
+applyTheme(themePref());
+/* printing always uses the light tokens (paper), then the chosen theme comes back */
+window.addEventListener('beforeprint',()=>applyTheme('light'));
+window.addEventListener('afterprint',()=>applyTheme(themePref()));
 /* ---------- boot ---------- */
 function seed(){
   const a=(actor,action,target,note,t)=>D.audit.push({t,actor,action,target,note,cor:cid()});
@@ -351,8 +396,9 @@ function seed(){
   a('System','Source paused','Splunk logs','Access token expired','Dec 3, 05:12');
 }
 function boot(){
-  Object.assign(A,A3,A4,A5,A6,A7,A8,A9,A10);
-  $('#app').innerHTML=`<a class="skip" href="#main-in" data-act="skipmain">Skip to content</a><div class="shell"><div id="nav" class="nav" aria-label="Primary"></div><div class="main"><header id="top" class="top"></header><main id="main" class="page"><div id="main-in"></div></main></div><aside id="rail" class="rail" aria-label="Decisions for you"></aside></div>`;
+  Object.assign(A,A3,A4,A5,A6,A7,A8,A9,A10,A11);
+  $('#app').innerHTML=`<a class="skip" href="#main-in" data-act="skipmain">Skip to content</a><div class="shell"><nav id="nav" class="nav" aria-label="Primary"></nav><div class="main"><header id="top" class="top"></header><main id="main" class="page"><div id="main-in"></div></main></div><aside id="rail" class="rail" aria-label="Decisions for you"></aside></div>`;
+  toast('');$('#toast').innerHTML='';
   seed();selectView(VIEWS.def);
   let h='';try{h=location.hash.slice(1)}catch(x){}if(pages[h])S.page=h;
   S.rail=innerWidth>=1680;

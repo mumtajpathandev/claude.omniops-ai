@@ -179,5 +179,40 @@ export class Store {
     }
     return n;
   }
+  /** A small JSON setting kept for one tenant, such as the people of a sample tenant. */
+  getConfig<T>(tenantId: string, key: string): T | null {
+    const r = this.db.prepare('SELECT json FROM tenant_config WHERE tenant_id = ? AND key = ?').get(tenantId, key);
+    return r ? (JSON.parse(r.json) as T) : null;
+  }
+  putConfig(tenantId: string, key: string, value: unknown): void {
+    this.db.prepare('INSERT OR REPLACE INTO tenant_config (tenant_id, key, json) VALUES (?, ?, ?)').run(tenantId, key, JSON.stringify(value));
+  }
+  /** Tenants that have a setting with this key. */
+  tenantsWithConfig(key: string): string[] {
+    return this.db.prepare('SELECT tenant_id FROM tenant_config WHERE key = ? ORDER BY tenant_id').all(key).map((r) => r.tenant_id as string);
+  }
+  deleteConfig(tenantId: string, key: string): void {
+    this.db.prepare('DELETE FROM tenant_config WHERE tenant_id = ? AND key = ?').run(tenantId, key);
+  }
+  /** Settings of one tenant whose key starts with a prefix (identity: directory people, sync runs). */
+  listConfigByPrefix<T>(tenantId: string, prefix: string): { key: string; value: T }[] {
+    const like = `${prefix.replace(/[\\%_]/g, '\\$&')}%`;
+    return this.db.prepare("SELECT key, json FROM tenant_config WHERE tenant_id = ? AND key LIKE ? ESCAPE '\\' ORDER BY key").all(tenantId, like)
+      .map((r) => ({ key: r.key as string, value: JSON.parse(r.json) as T }));
+  }
+  /** The same across all tenants. Only for lookups that must find the tenant first (sign-in by email domain, SCIM token, login state). */
+  listAllConfigByPrefix<T>(prefix: string): { tenantId: string; key: string; value: T }[] {
+    const like = `${prefix.replace(/[\\%_]/g, '\\$&')}%`;
+    return this.db.prepare("SELECT tenant_id, key, json FROM tenant_config WHERE key LIKE ? ESCAPE '\\' ORDER BY tenant_id, key").all(like)
+      .map((r) => ({ tenantId: r.tenant_id as string, key: r.key as string, value: JSON.parse(r.json) as T }));
+  }
+  /** Removes every row of one tenant from every table. Used only to unload a sample tenant (SMP-006). */
+  deleteTenant(tenantId: string): number {
+    let n = 0;
+    for (const table of ['types', 'runs', 'stale', 'notifications', 'tenant_config', 'role_grants', 'mcp', 'uploads', 'managed', 'audit']) {
+      n += Number(this.db.prepare(`DELETE FROM ${table} WHERE tenant_id = ?`).run(tenantId).changes);
+    }
+    return n;
+  }
   close(): void { this.db.close(); }
 }
