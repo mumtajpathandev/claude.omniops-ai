@@ -4,6 +4,7 @@ import type { BulkOptions, BulkPlan, TypeDefinition } from '@omniops/catalog';
 import type { RunRecord } from '@omniops/collector';
 import type { MailConfig, Notification, Prefs, ExecutiveFacts } from '@omniops/notify';
 import type { McpEntry } from '@omniops/mcp';
+import { TENANT_TABLES, type TenantRows } from './storage/tables.ts';
 
 /** A bulk upload and where it is in review (MASTER-PRD DAT-034, DAT-035, Appendix K). */
 export interface UploadRecord {
@@ -171,11 +172,13 @@ export class Store {
     return this.db.prepare('SELECT json FROM uploads WHERE tenant_id = ? ORDER BY submitted_at DESC, id').all(tenantId).map((r) => JSON.parse(r.json) as UploadRecord);
   }
   /** Removes only rows whose id starts with `prefix`. Used to unload sample data without touching real data. */
-  deleteByIdPrefix(prefix: string): number {
+  deleteByIdPrefix(prefix: string, tenantId?: string): number {
     const like = `${prefix.replace(/[\\%_]/g, '\\$&')}%`;
     let n = 0;
     for (const [table, col] of [['types', 'id'], ['runs', 'run_id'], ['stale', 'asset_id'], ['audit', 'id'], ['mcp', 'id'], ['uploads', 'id']] as const) {
-      n += Number(this.db.prepare(`DELETE FROM ${table} WHERE ${col} LIKE ? ESCAPE '\\'`).run(like).changes);
+      n += Number(tenantId === undefined
+        ? this.db.prepare(`DELETE FROM ${table} WHERE ${col} LIKE ? ESCAPE '\\'`).run(like).changes
+        : this.db.prepare(`DELETE FROM ${table} WHERE ${col} LIKE ? ESCAPE '\\' AND tenant_id = ?`).run(like, tenantId).changes);
     }
     return n;
   }
@@ -213,6 +216,25 @@ export class Store {
       n += Number(this.db.prepare(`DELETE FROM ${table} WHERE tenant_id = ?`).run(tenantId).changes);
     }
     return n;
+  }
+  /** Every row of one tenant, table by table (storage/tables.ts). Used to move a tenant to another database. */
+  exportTenant(tenantId: string): TenantRows {
+    const out: TenantRows = {};
+    for (const t of TENANT_TABLES) {
+      out[t.name] = this.db.prepare(`SELECT ${t.columns.join(', ')} FROM ${t.name} WHERE tenant_id = ? ORDER BY ${t.key.join(', ')}`).all(tenantId) as TenantRows[string];
+    }
+    return out;
+  }
+  /** Writes rows exported by exportTenant (from this or another database) in one transaction. */
+  importTenant(tenantId: string, rows: TenantRows): void {
+    this.db.exec('BEGIN');
+    try {
+      for (const t of TENANT_TABLES) {
+        const stmt = this.db.prepare(`INSERT OR REPLACE INTO ${t.name} (tenant_id, ${t.columns.join(', ')}) VALUES (?, ${t.columns.map(() => '?').join(', ')})`);
+        for (const r of rows[t.name] ?? []) stmt.run(tenantId, ...t.columns.map((c) => r[c]));
+      }
+      this.db.exec('COMMIT');
+    } catch (e) { this.db.exec('ROLLBACK'); throw e; }
   }
   close(): void { this.db.close(); }
 }

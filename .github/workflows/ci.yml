@@ -42,3 +42,54 @@ jobs:
           SQL
           n=$(PGPASSWORD=app psql -h localhost -U app -d postgres -Atc "SET app.tenant_id='a'; SELECT count(*) FROM types;" | tail -1)
           test "$n" = "1"
+      # DEC-40: schema v2 checks. The seed gives tenant_a and tenant_b a row in EVERY table; isolation.sql then proves,
+      # from information_schema, that a role with tenant A's context sees zero rows of tenant B in every table, that row-level
+      # security is forced everywhere, that audit cannot be changed, and that a query naming the tenant reads one partition.
+      - name: Seed one row per table for two tenants
+        env:
+          PGPASSWORD: postgres
+        run: |
+          for t in tenant_a tenant_b; do psql -h localhost -U postgres -v ON_ERROR_STOP=1 -v tenant=$t -f db/tests/seed.sql; done
+      - name: Isolation, forced row-level security and partition pruning in every table
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f db/tests/isolation.sql
+      - name: Tenant lifecycle (own partition for a large tenant, offboarding with crypto-erase record)
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f db/tests/lifecycle.sql
+  # DEC-40, ARC-025: the PostgreSQL adapter (apps/api/src/storage/postgres.ts) runs the same Storage contract tests as SQLite,
+  # against a real server, as the non-owner application role. The `pg` driver is not a dependency of the repository yet, so
+  # this job adds it for the run only (pnpm add). If it cannot be installed the job fails, it does not skip.
+  postgres-adapter:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --global typescript pnpm@10
+      - run: pnpm install
+      - run: pnpm add -w -D pg@8.13.1
+      - name: Apply migrations and create the login roles
+        env:
+          PGPASSWORD: postgres
+        run: |
+          for f in db/migrations/*.sql; do psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f "$f"; done
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE omniops_app_login LOGIN PASSWORD 'app' IN ROLE omniops_app;
+          CREATE ROLE omniops_platform_login LOGIN PASSWORD 'platform' IN ROLE omniops_platform;
+          SQL
+      - name: Storage contract tests against PostgreSQL
+        env:
+          OMNIOPS_TEST_DATABASE_URL: postgres://omniops_app_login:app@localhost:5432/postgres
+          OMNIOPS_TEST_PLATFORM_DATABASE_URL: postgres://omniops_platform_login:platform@localhost:5432/postgres
+        run: node --disable-warning=ExperimentalWarning --test apps/api/test/storage-postgres.test.ts

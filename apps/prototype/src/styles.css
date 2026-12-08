@@ -503,3 +503,31 @@ a.nlink{text-decoration:none}
 .tdot.warn,.tl.warn .d{box-shadow:0 0 0 1px var(--warn-t)}
 .tl.bad .d{box-shadow:0 0 0 1px var(--crit-t)}
 /* ===== release 1.1 (status shapes) END ===== */
+
+/* ===== Operator console (DEC-39) BEGIN: tokens only; a distinct orange edge and badge so nobody mistakes it for the tenant app ===== */
+.pltbadge{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:14px;background:var(--serious-bg);color:var(--serious-t);border:1px solid var(--serious);font-size:13px;font-weight:650;white-space:nowrap}
+.pltbadge.sm{display:block;width:max-content;height:auto;padding:1px 7px;margin-top:2px;font-size:11.5px;border-radius:9px}
+body.plt-on .top{box-shadow:inset 0 3px 0 var(--serious)}
+body.plt-on .nav .brand .mark{background:var(--serious-bg);color:var(--serious-t);box-shadow:inset 0 0 0 1px var(--serious)}
+.plt-hr{border:0;border-top:1px solid var(--line);margin:8px 6px}
+.pq{padding:10px 0;border-bottom:1px solid var(--line)}.pq:last-child{border-bottom:0}
+.pq-h{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:7px}
+.pq-h .v{color:var(--ink2);font-size:13.5px;margin-left:auto}
+.plt-two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.plt-ul{margin:6px 0 0;padding-left:18px;font-size:14px}.plt-ul li{margin:3px 0}
+.plt-steps{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.plt-steps li{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr);gap:12px;align-items:start}
+.plt-steps li>.pill{justify-self:start;white-space:normal;height:auto;min-height:24px;padding-top:2px;padding-bottom:2px}
+.demo-act{display:inline-flex;gap:6px;flex-wrap:wrap;padding-left:8px;border-left:2px dashed var(--line3)}
+@media (max-width:700px){.plt-two{grid-template-columns:1fr}.plt-steps li{grid-template-columns:1fr;gap:4px}.pltbadge{padding:0 8px;font-size:12px}.top .pltbadge{max-width:112px;overflow:hidden;text-overflow:ellipsis}.demo-act{border-left:0;padding-left:0}}
+/* ===== Operator console (DEC-39) END ===== */
+
+/* ---- pages14: licences, renew or replace (tokens only) ---- */
+input[type=number],input[type=date]{height:36px;border:1px solid var(--ctl);border-radius:9px;background:var(--panel);padding:0 10px;min-width:0}
+.lic14-in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:4px 22px;align-items:start}
+.lic14-in h4{font-size:14px}
+.lic14-ig{display:flex;align-items:center;gap:8px}.lic14-ig input{flex:1;min-width:0;max-width:200px}
+.lic14-ig input[aria-invalid=true]{border-color:var(--crit)}
+input.lic14-sm{height:30px;width:64px;border:1px solid var(--ctl);border-radius:8px;background:var(--panel);padding:0 6px}
+.lic14-ul{margin:6px 0 0;padding-left:18px;display:grid;gap:3px}
+.lic14-t{width:100%;border-collapse:collapse;font-size:13.5px}.lic14-t th,.lic14-t td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}

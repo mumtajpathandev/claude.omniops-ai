@@ -9,3 +9,4 @@
 - [Requirement traceability](traceability.md) (generated)
 - [Roles per tenant](roles.md)
 - [Deploying the API test environment on Railway](deployment.md)
+- [The database: pooled, dedicated, partitions and routing](database.md)

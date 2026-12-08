@@ -6,6 +6,7 @@ import { devDirectory } from './auth.ts';
 import { Store } from './store.ts';
 import { loadStoredDirectories } from './people.ts';
 import { identityModule } from './identity/module.ts';
+import { chooseBackend, buildRouter } from './storage/select.ts';
 
 /** Development entry point. Uses the dev principal directory and a simulated source. */
 // The development login trusts a request header, so anyone who can reach the API could act as anyone.
@@ -18,7 +19,16 @@ if (!devLogin && sessionSecret.length < 32) {
   process.exit(1);
 }
 const port = Number(process.env['PORT'] ?? 8080);
-const dbPath = process.env['OMNIOPS_DB'] ?? 'data/omniops.sqlite';
+// The database is chosen from the environment: DATABASE_URL (PostgreSQL) or OMNIOPS_DB (SQLite) (DEC-38, docs/database.md).
+const backend = chooseBackend(process.env);
+if (backend.kind === 'postgres') {
+  try { await buildRouter(backend, process.env); } catch (e) { console.error(e instanceof Error ? e.message : e); process.exit(1); }
+  // The storage layer (apps/api/src/storage) is ready, but the request handlers still call the synchronous SQLite store.
+  // Moving them to await the Storage interface is the cutover step; until it lands, PostgreSQL cannot serve requests.
+  console.error('DATABASE_URL is set and the PostgreSQL driver loaded, but the API handlers have not been moved to the Storage interface yet, so the API cannot serve from PostgreSQL. Unset DATABASE_URL and use OMNIOPS_DB (SQLite) for now.');
+  process.exit(1);
+}
+const dbPath = backend.path;
 mkdirSync(dirname(dbPath), { recursive: true });
 const store = new Store(dbPath);
 const appUrl = process.env['OMNIOPS_APP_URL'] ?? '';

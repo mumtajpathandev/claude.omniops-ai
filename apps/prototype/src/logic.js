@@ -7,6 +7,7 @@ const nowMs=()=>Date.now();
 /* ---------- permissions (the prototype's stand-in for the server-side policy service) ---------- */
 const ok=()=>({ok:true}),no=r=>({ok:false,reason:r});
 function can(action,ctx={}){
+  if(String(action).startsWith('platform.'))return plt12Can(action,ctx);   /* Operator console actions (DEC-39): decided in pages12.js, never by tenant roles */
   const u=me(),r=RANK[u.role]||0;
   switch(action){
     case 'stale.initiate':case 'stale.protect':return r>=3?ok():no(`Needs L3 or above. You are ${u.role}.`);

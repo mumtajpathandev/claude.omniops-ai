@@ -74,3 +74,15 @@ May a tenant define its own roles from a menu of permissions? Not built; the fix
 - Accept, defer or reject a cost recommendation: L3 and above. Create an initiative from it: L4 and above, or a tenant administrator.
 - Preview your own executive digest: anyone. Send the weekly executive digest: tenant administrator.
 - Planned for release 1.2: manual overrides and correcting at the source (PRD section 6D).
+
+## Platform roles (OmniOps staff, DEC-39, PLT-002)
+
+Separate from the levels and named roles above, and never granted by a tenant. They apply only in the Operator console, which has its own sign-in ("Platform sign-in").
+
+| Platform role | How many | What it does |
+|---|---|---|
+| platform-super-admin | Exactly one | Everything an administrator does, plus moving a tenant to a dedicated database and starting offboarding; second person always needed to confirm a deletion |
+| platform-admin | Any number (two or more recommended) | Creates tenants, changes plans and quotas, suspends and resumes, builds quotes, qualifies and converts requests, confirms offboarding as the second person |
+| platform-support | Any number | Reads platform-level facts, works support tickets, asks for time-boxed support access |
+
+Operators see platform-level facts only. Tenant data opens only through a support grant that the tenant's own super administrator approves (Support access screen in the tenant app), lasts at most 4 hours and is audited.

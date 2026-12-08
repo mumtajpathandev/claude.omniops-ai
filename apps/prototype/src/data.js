@@ -34,6 +34,15 @@ const ROLE_INFO={
 const ROLE_IMPLIES={'tenant-super-admin':['tenant-admin'],'tenant-admin':['mcp-dashboard-admin','data-import-admin']};
 function rolesOf(u){const all=new Set(u.roles||[]);for(let i=0;i<2;i++)[...all].forEach(r=>(ROLE_IMPLIES[r]||[]).forEach(x=>all.add(x)));return all}
 const hasR=(u,r)=>rolesOf(u).has(r);
+/* OmniOps operators (DEC-39). A separate list on purpose: platform roles are never granted by a tenant and never appear among tenant users.
+   Exactly one platform-super-admin; any number of platform-admin; platform-support is read-mostly. All invented SAMPLE people. */
+const PLATFORM_USERS=[
+ {id:'priya',name:'Priya Nair',role:'platform-super-admin',title:'Head of platform operations'},
+ {id:'marcus',name:'Marcus Bell',role:'platform-admin',title:'Platform engineer'},
+ {id:'jo',name:'Joanna Wei',role:'platform-admin',title:'Site reliability, platform'},
+ {id:'sam',name:'Sam Okoro',role:'platform-support',title:'Support engineer'},
+ {id:'lena',name:'Lena Fischer',role:'platform-support',title:'Support engineer'}
+];
 
 const SOURCES=[
  {id:'aws',name:'AWS Organization',cat:'Cloud',last:'2 min ago',next:'in 58 min',obs:'2 min ago',cov:96,status:'ok',note:'',quota:41},

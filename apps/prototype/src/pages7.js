@@ -74,7 +74,7 @@ function cmt7expiring(){
 const cmt7riskPill=r=>pill(r==='low'?'good':r==='medium'?'warn':'crit',`Risk if usage falls: ${r}`);
 const cmt7be=r=>r.be===null?'No saving':r.be===0?'From month 1':`${r.be} months`;
 function cmt7table(recs){
-  return tbl({label:'Cost recommendations',cols:[{h:'What to change'},{h:'Why'},{h:'Estimated saving a month',num:1},{h:'Status'},{h:''}],rows:recs.map(r=>{const c=r.calc,st=CMT7_STATE[r.status];return{attrs:`data-act="cmt-open" data-id="${r.id}"`,cells:[
+  return tbl({label:'Cost recommendations',cols:[{h:'What to change'},{h:'Why'},{h:'Estimated saving a month',num:1},{h:'Status'},{h:''}],rows:recs.map(r=>{const c=r.calc,st=CMT7_STATE[r.status];if(r.kind==='licence'||r.kind==='decision')return lic14QueueRow(r,st);return{attrs:`data-act="cmt-open" data-id="${r.id}"`,cells:[
    `<button class="rowlink" tabindex="-1">${esc(r.title)}</button><span class="sub2">${esc(CMT7_REC_KIND[r.kind])} · ${esc(CMT7_PAY[r.cand.payment])}</span>`,
    `<span class="sm">${esc(r.why)}</span>`,
    `<b>${usd(r.estimate.monthly)}</b> ${pill('info','Estimate')}<div class="muted sm">${esc(r.confidence[0].toUpperCase()+r.confidence.slice(1))} confidence · Break-even: ${esc(cmt7be(c))}</div><div style="margin-top:4px">${cmt7riskPill(c.risk)}</div>`,
@@ -86,7 +86,7 @@ function cmt7log(recs){
   return rows.length?`<div class="timeline">${rows.map(l=>`<div class="tl"><div class="t">${esc(l.at)}</div><div class="d"></div><div><b>${esc(l.rid)}</b> ${esc(l.action)} by ${esc(l.by)}. ${esc(l.note)}</div></div>`).join('')}</div>`:'<p class="muted sm">No decisions yet.</p>';
 }
 pages.commit=()=>{
-  const rows=cmt7coverage(),s=cmt7summary(rows),open=D.costRecs.filter(r=>cmt7open(r)&&!cmt7exp(r)),est=cmt7sum(open.map(r=>r.estimate.monthly)),ex=cmt7expiring();
+  const rows=cmt7coverage(),s=cmt7summary(rows),open=D.costRecs.filter(r=>r.kind==='commitment'&&cmt7open(r)&&!cmt7exp(r)),est=cmt7sum(open.map(r=>r.estimate.monthly)),ex=cmt7expiring();
   const covw=r=>r.cov===null?'<span class="muted sm">No steady spend</span>':`<div style="min-width:150px">${meter([{p:r.cov,c:r.over?'var(--serious)':'var(--series)'}],`${CMT7_FAMILIES[r.family]} coverage ${r.cov} percent of steady spend`,100)}</div>`;
   return head({crumb:'Intelligence / Commitment coverage',answer:`Reserved and committed pricing covers ${s.cov}% of steady spend, and ${s.util}% of what you have committed is used. ${open.length} ${plural(open.length,'purchase could','purchases could')} save an estimated ${usd(est)} a month.`,
    sub:'OmniOps shows what is covered and what to consider. It never buys, changes or cancels a commitment: a person does that in the cloud console. Savings here are estimates, never added to realized savings. All figures are SAMPLE data.',
@@ -101,7 +101,7 @@ pages.commit=()=>{
   +`<div class="cols even" style="margin-top:22px"><section class="panel"><div class="ph"><div><h3>Commitments ending within 90 days</h3><p class="q">Renew, resize or let end in the cloud console.</p></div></div>${ex.length?tbl({label:'Expiring commitments',cols:[{h:'Commitment'},{h:'Ends'},{h:'Used',num:1},{h:'What to do'}],rows:ex.map(c=>({cells:[`<b>${esc(c.id)}</b><div class="muted sm">${esc(CMT7_FAMILIES[c.family])} · ${esc(CMT7_KIND[c.kind])} · ${usd(c.monthlyCommit)}/mo</div>`,`${esc(c.endDate)}<div>${pill(c.lapsed?'crit':c.d<=30?'warn':'neutral',c.lapsed?'Ended':c.d+' days')}</div>`,c.util===null?'—':c.util+'%',`<span class="sm">${esc(c.advice)}</span>`]}))}):'<p class="muted sm">Nothing ends within 90 days.</p>'}</section>
   <section class="panel"><div class="ph"><div><h3>Decision log</h3><p class="q">Every decision on a cost recommendation, newest first.</p></div></div>${cmt7log(D.costRecs)}</section></div>`;
 };
-function cmt7body(id){
+function cmt7body(id){if(['licence','decision'].includes(cmt7rec(id).kind))return lic14RecBody(cmt7rec(id));
   const r=cmt7rec(id),c=r.calc,dlg=can('program.delegate'),lvl=RANK[me().role]>=3,live=cmt7open(r)&&!cmt7exp(r);
   const acts=[];
   if(live&&r.status!=='accepted')acts.push(btn('Accept recommendation',{act:'cmt-accept',id:r.id,kind:'primary',dis:!lvl,why:lvl?'':`Accepting a cost recommendation needs L3 or above. You are ${me().role}.`}),btn('Defer',{act:'cmt-defer',id:r.id}));

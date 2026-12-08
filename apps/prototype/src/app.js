@@ -4,9 +4,9 @@ const NAV=[
  ['Command',[['cxo','Executive scorecard','insights'],['usage','How OmniOps is doing','trend'],['trends','Trends and team views','trend'],['dashboard','Master dashboard','dash'],['insights','Executive insights','insights'],['activity','Activity','bell']]],
  ['Operations',[['inventory','Asset inventory','box'],['topology','Asset topology','network'],['health','Health and logs','pulse'],['monitoring','Monitoring','monitor']]],
  ['Intelligence',[['finops','FinOps and cost','coins'],['commit','Commitment coverage','coins'],['ai-review','AI engineering review','spark'],['security','Security and governance','shield']]],
- ['Governance',[['stale','Stale assets','clock'],['programs','Cost program','coins'],['tiers','Tier compliance','shield'],['ownership','Ownership and tagging','user'],['approvals','Approval Centre','checkc'],['progress','Progress','trend'],['reports','Reports','file']]],
+ ['Governance',[['stale','Stale assets','clock'],['programs','Cost program','coins'],['tiers','Tier compliance','shield'],['ownership','Ownership and tagging','user'],['approvals','Approval Centre','checkc'],['progress','Progress','trend'],['reports','Reports','file'],['licences','Licences','clock'],['renewreplace','Renew or replace','layers']]],
  ['People',[['people','People directory','user'],['teams','Teams','layers'],['teamhealth','Team data health','checkc']]],
- ['Platform',[['agents','Agent Operations Center','bot'],['catalog','Data catalog','layers'],['mcp','MCP repository','plug'],['imports','Bulk uploads','file'],['integrations','Integrations','plug'],['platform','Platform operations','server'],['admin','Admin control center','gear']]],
+ ['Platform',[['agents','Agent Operations Center','bot'],['catalog','Data catalog','layers'],['mcp','MCP repository','plug'],['imports','Bulk uploads','file'],['integrations','Integrations','plug'],['platform','Platform operations','server'],['admin','Admin control center','gear'],['supportaccess','Support access','lock']]],
  ['Support',[['about','About','info'],['glossary','Glossary','file'],['access','Why can\u2019t I do this?','lock'],['help','Help','q']]]
 ];
 const TITLES=Object.fromEntries(NAV.flatMap(g=>g[1]).map(([id,l,i])=>[id,{l,i}]));TITLES.dataset={l:'Data set',i:'box'};
@@ -19,9 +19,11 @@ function navBadge(id){
   return '';
 }
 function navHtml(){
+  if(plt12On())return plt12Nav();   /* Operator console has its own navigation (DEC-39) */
   return `<div class="brand"><span class="mark" aria-hidden="true">${ico('layers',16)}</span>OmniOps AI</div>`+NAV.map(([g,items])=>`<div class="ngroup" role="group" aria-labelledby="ng-${g}"><div class="gt" id="ng-${g}">${g}</div>${items.map(([id,l,i])=>`<a class="nlink" href="#${id}" data-act="go" data-go="${id}" ${S.page===id?'aria-current="page"':''}>${ico(i,18)}<span>${l}</span>${navBadge(id)}</a>`).join('')}</div>`).join('');
 }
 function topHtml(){
+  if(plt12On())return plt12Top();
   const u=me(),n=mine().length;
   return `<button class="iconbtn menubtn" data-act="menu" aria-label="Navigation menu" aria-controls="nav" aria-expanded="${$('#nav')?$('#nav').classList.contains('open'):false}">${ico('more',20)}</button>
   <button class="cmdbtn" data-act="cmdk" aria-label="Search or jump to anything">${ico('search',16)}<span>Search assets, pages and actions</span><kbd>Ctrl K</kbd></button><div class="grow"></div>
@@ -32,7 +34,7 @@ function topHtml(){
   <div style="position:relative"><button class="who" data-act="who" aria-haspopup="menu" aria-expanded="${S.menu==='who'}" aria-label="${esc(u.name)}, ${esc(u.role)}. Switch demo user"><span class="av" aria-hidden="true">${esc(u.name.split(' ').map(x=>x[0]).join(''))}</span><span class="nm">${esc(u.name)} · ${esc(u.role)}</span>${ico('chevd',14)}</button>${S.menu==='who'?whoPop():''}</div>`;
 }
 function whoPop(){
-  return `<div class="pop" role="menu" aria-label="Switch demo user"><p>Demo only. Switch person to see how permissions change what you can do.</p>${USERS.map(u=>`<button class="opt" role="menuitemradio" aria-checked="${u.id===S.uid}" data-act="user" data-id="${u.id}"><span class="av" aria-hidden="true">${esc(u.name.split(' ').map(x=>x[0]).join(''))}</span><span><b style="display:block;font-size:14px">${esc(u.name)} · ${u.role}</b><span class="muted sm">${esc(u.title)}</span></span>${u.id===S.uid?ico('check',16):''}</button>`).join('')}</div>`;
+  return `<div class="pop" role="menu" aria-label="Switch demo user"><p>Demo only. Switch person to see how permissions change what you can do.</p>${USERS.map(u=>`<button class="opt" role="menuitemradio" aria-checked="${u.id===S.uid}" data-act="user" data-id="${u.id}"><span class="av" aria-hidden="true">${esc(u.name.split(' ').map(x=>x[0]).join(''))}</span><span><b style="display:block;font-size:14px">${esc(u.name)} · ${u.role}</b><span class="muted sm">${esc(u.title)}</span></span>${u.id===S.uid?ico('check',16):''}</button>`).join('')}${plt12Demo()}</div>`;
 }
 function railHtml(){
   const m=mine(),w=waitingOn(),c=a=>`<button class="rcard" data-act="go" data-go="approvals" data-sel="${esc(a.id.replace(/^STALE:/,''))}" data-appr="${esc(a.id)}"><b>${esc(a.title)}</b><span>${esc(actionTypeLabel(a))} · ${urgent(a)?'<span class="urgent">'+esc(fmtLeft(a.expiresAt))+' left</span>':esc(fmtLeft(a.expiresAt))+' left'}</span></button>`;
@@ -70,9 +72,9 @@ function render(){
   const keep=S._keep;S._keep=false;
   $('#nav').innerHTML=navHtml();
   $('#top').innerHTML=topHtml();
-  const rail=$('#rail');rail.className='rail'+(S.rail?' open':'');rail.innerHTML=S.rail?railHtml():'';
-  $('#main-in').innerHTML=(pages[S.page]||pages.dashboard)();normHeadings($('#main-in'),1);nameRowActions($('#main-in'));
-  document.title=`${(TITLES[S.page]||{l:'OmniOps AI'}).l} · OmniOps AI (sample data)`;
+  const rail=$('#rail'),rl=S.rail&&!plt12On();rail.className='rail'+(rl?' open':'');rail.innerHTML=rl?railHtml():'';   /* no tenant decisions in the Operator console */
+  $('#main-in').innerHTML=plt12Page();normHeadings($('#main-in'),1);nameRowActions($('#main-in'));
+  document.title=plt12DocTitle()||`${(TITLES[S.page]||{l:'OmniOps AI'}).l} · OmniOps AI (sample data)`;
   drawCharts();refreshOverlays();
   if(fid&&$('#'+fid)){const e=$('#'+fid);e.focus();if(st!=null&&e.setSelectionRange)try{e.setSelectionRange(st,st)}catch(x){}}
   else if(fsel&&$(`[data-input="${fsel}"]`)&&active.tagName!=='BODY'){const e=$(`[data-input="${fsel}"]`);e.focus&&e.focus()}
@@ -127,12 +129,13 @@ function openCmdk(){
   if($('.cmdk'))return;
   const prev=document.activeElement,scrim=document.createElement('div');scrim.className='scrim';
   const el=document.createElement('div');el.className='cmdk';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Search and jump');
-  el.innerHTML=`<input id="cmdq" role="combobox" aria-label="Search assets, pages and actions" aria-expanded="true" aria-controls="cmdl" aria-autocomplete="list" placeholder="Search assets, pages and actions" autocomplete="off"><ul id="cmdl" role="listbox" aria-label="Results"></ul><div id="cmdn" class="vh" role="status" aria-live="polite"></div><footer><span><kbd>↑</kbd> <kbd>↓</kbd> to move</span><span><kbd>Enter</kbd> to open</span><span><kbd>Esc</kbd> to close</span></footer>`;
+  el.innerHTML=`<input id="cmdq" role="combobox" aria-label="${plt12On()?'Search tenants, pages and actions':'Search assets, pages and actions'}" aria-expanded="true" aria-controls="cmdl" aria-autocomplete="list" placeholder="${plt12On()?'Search tenants, pages and actions':'Search assets, pages and actions'}" autocomplete="off"><ul id="cmdl" role="listbox" aria-label="Results"></ul><div id="cmdn" class="vh" role="status" aria-live="polite"></div><footer><span><kbd>↑</kbd> <kbd>↓</kbd> to move</span><span><kbd>Enter</kbd> to open</span><span><kbd>Esc</kbd> to close</span></footer>`;
   document.body.append(scrim,el);
   let items=[],idx=0;
   const close=()=>{el.remove();scrim.remove();document.removeEventListener('keydown',kd,true);prev&&document.contains(prev)&&prev.focus()};
   const build=q=>{
     q=q.toLowerCase().trim();const hit=s=>!q||s.toLowerCase().includes(q);
+    if(plt12On()){items=plt12Cmd(q);idx=0;paint();return}   /* operators search console pages and tenant names only, never assets */
     const pg=Object.entries(TITLES).filter(([id,t])=>hit(t.l)).map(([id,t])=>({g:'Workspaces',l:t.l,k:'Open',run:()=>go(id)}));
     const as=q?ASSETS.filter(a=>hit(a.name+' '+a.type+' '+a.owner)).slice(0,6).map(a=>({g:'Assets',l:a.name,k:a.type,run:()=>{go('inventory',{sel:''});drawer(a.name,()=>assetDrawerBody(a.id))}})):[];
     const st=q?STALE.filter(c=>hit(c.name)).slice(0,3).map(c=>({g:'Stale records',l:c.name,k:STATE_LABEL[c.state],run:()=>go('stale',{sel:c.id})})):[];
@@ -396,7 +399,7 @@ function seed(){
   a('System','Source paused','Splunk logs','Access token expired','Dec 3, 05:12');
 }
 function boot(){
-  Object.assign(A,A3,A4,A5,A6,A7,A8,A9,A10,A11);
+  Object.assign(A,A3,A4,A5,A6,A7,A8,A9,A10,A11,A12,A13,A14,A15);
   $('#app').innerHTML=`<a class="skip" href="#main-in" data-act="skipmain">Skip to content</a><div class="shell"><nav id="nav" class="nav" aria-label="Primary"></nav><div class="main"><header id="top" class="top"></header><main id="main" class="page"><div id="main-in"></div></main></div><aside id="rail" class="rail" aria-label="Decisions for you"></aside></div>`;
   toast('');$('#toast').innerHTML='';
   seed();selectView(VIEWS.def);

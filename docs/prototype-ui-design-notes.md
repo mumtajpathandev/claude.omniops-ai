@@ -49,3 +49,10 @@ No dark mode. Fonts load from Google Fonts (falls back offline). Sample data onl
 
 ## Release 1.1 screens (PRD section 6C)
 Commitment coverage (Intelligence; its own cost recommendations queue, advisory only), Ownership and tagging (Governance), Trends (Command), People, Teams and Team data health (People group), Glossary and Why can't I do this? (Support), weekly executive digest preview and board pack export (from the Executive scorecard). Wide data tables scroll inside their panel. Rule for every fact: show its source, when it was last confirmed, and any disagreement (planned in 6D).
+
+## Release 1.2 prototype additions (draft.12)
+
+- **Operator console** (PLT-001 to 030): a separate audience with an orange top edge, a "Operator console" badge and its own navigation. Screens: Tenants, Tenant detail, Create and provision, Platform health, Support access, Platform audit, Operators and roles, Open tenant app. Tenant users get "This page is not available to your role".
+- **Commercial group** (COM-001 to 040): Plans and pricing, Signups and requests, Subscriptions and billing, Onboarding and offboarding, Support, Marketing content. Every price and customer is invented; claim checker blocks fabricated proof.
+- **Licences** and **Renew or replace** (LIC-001 to 024), Governance group: expiry flags, renewal link, suggestions as cost recommendations, a decision advisor for licences, cloud provider and buy vs build AI, a paid proof of concept and a build-with-OmniOps request. Requests land in the console queue.
+- **Support access** (tenant app, Platform group): where the tenant super administrator approves or declines OmniOps support requests (UX-065).
