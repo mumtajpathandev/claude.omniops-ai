@@ -65,3 +65,12 @@ Everyone in the organisation's directory is a **viewer** by default: level L1, n
 ## Open question
 
 May a tenant define its own roles from a menu of permissions? Not built; the fixed list is easier to audit.
+
+## Added in release 1.1 (8 Dec 2026)
+- Hand out cost work or a compliance gap (`program.delegate`): L4 and above, or a tenant administrator.
+- Confirm a verified saving (`program.confirm`): an L5 who is not the initiative's owner.
+- Edit or merge a team record (`team.edit`): L4 and above, or a tenant administrator.
+- Confirm or correct a team (`team.confirm`): the team's own lead, or L4 and above, or a tenant administrator.
+- Accept, defer or reject a cost recommendation: L3 and above. Create an initiative from it: L4 and above, or a tenant administrator.
+- Preview your own executive digest: anyone. Send the weekly executive digest: tenant administrator.
+- Planned for release 1.2: manual overrides and correcting at the source (PRD section 6D).

@@ -19,6 +19,7 @@ const store = new Store(dbPath);
 const { server } = createApp({
   store,
   directory: devDirectory(),
+  appUrl: process.env['OMNIOPS_APP_URL'] ?? '',
   // A vault reference vault:mail/resend is read from the environment variable VAULT_MAIL_RESEND (Railway variables).
   secret: (ref) => process.env[`VAULT_${ref.replace(/^vault:/, '').replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}`],
   connectorFor: () => new SimConnector(), // no real connectors yet; the simulated source starts empty

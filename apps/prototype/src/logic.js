@@ -48,6 +48,10 @@ function can(action,ctx={}){
       if(r<5)return no(`Confirming a verified saving needs an L5. You are ${u.role}.`);
       if(ctx.i&&ctx.i.ownerId===u.id)return no('You own this initiative, so someone else must confirm its saving.');
       return ok();
+    case 'team.edit':return r>=4||hasR(u,'tenant-admin')?ok():no(`Changing a team record needs L4 or above, or a tenant administrator. You are ${u.role}.`);
+    case 'team.confirm':
+      if(ctx.t&&ctx.t.leadId===u.id)return ok();
+      return r>=4||hasR(u,'tenant-admin')?ok():no(`Only the team's lead, or someone at L4 or above, or a tenant administrator, can confirm or correct this team. You are ${u.role}.`);
     default:return ok();
   }
 }

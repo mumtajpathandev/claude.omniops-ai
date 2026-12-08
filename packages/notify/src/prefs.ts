@@ -11,7 +11,12 @@ export interface Prefs {
   digest?: 'off' | 'daily';
   /** Show asset changes in the app only, with no email. */
   assetChangeInAppOnly?: boolean;
+  /** Weekly executive digest (DIG-001). Off for everyone until the person turns it on. Never held by quiet hours (DIG-004). */
+  executiveDigest?: { enabled: boolean; day: Weekday };
 }
+
+export const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
+export type Weekday = (typeof WEEKDAYS)[number];
 
 export type Disposition = 'send' | 'hold' | 'in-app';
 
@@ -39,6 +44,12 @@ export function validatePrefs(input: Record<string, unknown>): { ok: true; prefs
     prefs.digest = input['digest'];
   }
   if (input['assetChangeInAppOnly'] !== undefined) prefs.assetChangeInAppOnly = input['assetChangeInAppOnly'] === true;
+  const x = input['executiveDigest'] as Record<string, unknown> | undefined | null;
+  if (x !== undefined && x !== null) {
+    const day = x['day'] === undefined ? 'mon' : x['day'];
+    if (typeof x['enabled'] !== 'boolean' || !WEEKDAYS.includes(day as Weekday)) return { ok: false, error: 'executiveDigest needs enabled (true or false) and a day from mon to sun.' };
+    prefs.executiveDigest = { enabled: x['enabled'], day: day as Weekday };
+  }
   return { ok: true, prefs };
 }
 

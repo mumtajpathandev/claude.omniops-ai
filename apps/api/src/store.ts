@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import type { AuditEvent, RoleName, StaleRecord } from '@omniops/domain';
 import type { BulkOptions, BulkPlan, TypeDefinition } from '@omniops/catalog';
 import type { RunRecord } from '@omniops/collector';
-import type { MailConfig, Notification, Prefs } from '@omniops/notify';
+import type { MailConfig, Notification, Prefs, ExecutiveFacts } from '@omniops/notify';
 import type { McpEntry } from '@omniops/mcp';
 
 /** A bulk upload and where it is in review (MASTER-PRD DAT-034, DAT-035, Appendix K). */
@@ -92,6 +92,18 @@ export class Store {
   }
   putPrefs(tenantId: string, userId: string, p: Prefs): void {
     this.db.prepare('INSERT OR REPLACE INTO tenant_config (tenant_id, key, json) VALUES (?, ?, ?)').run(tenantId, `prefs:${userId}`, JSON.stringify(p));
+  }
+  getNotification(tenantId: string, id: string): Notification | null {
+    const r = this.db.prepare('SELECT json FROM notifications WHERE tenant_id = ? AND id = ?').get(tenantId, id);
+    return r ? (JSON.parse(r.json) as Notification) : null;
+  }
+  /** The tenant-wide scorecard figures the executive digest reports: spend, saving, tier compliance, overdue work (DIG-002). */
+  getScorecard(tenantId: string): Pick<ExecutiveFacts, 'spend' | 'saving' | 'tiers' | 'overdue'> | null {
+    const r = this.db.prepare("SELECT json FROM tenant_config WHERE tenant_id = ? AND key = 'scorecard'").get(tenantId);
+    return r ? (JSON.parse(r.json) as Pick<ExecutiveFacts, 'spend' | 'saving' | 'tiers' | 'overdue'>) : null;
+  }
+  putScorecard(tenantId: string, c: Pick<ExecutiveFacts, 'spend' | 'saving' | 'tiers' | 'overdue'>): void {
+    this.db.prepare("INSERT OR REPLACE INTO tenant_config (tenant_id, key, json) VALUES (?, 'scorecard', ?)").run(tenantId, JSON.stringify(c));
   }
   getMailConfig(tenantId: string): MailConfig | null {
     const r = this.db.prepare("SELECT json FROM tenant_config WHERE tenant_id = ? AND key = 'mail'").get(tenantId);

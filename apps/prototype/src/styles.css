@@ -403,3 +403,44 @@ table.dtable .frow input{height:30px;width:100%;min-width:76px;font-size:13px;pa
 .tour{position:fixed;right:20px;bottom:20px;z-index:65;width:min(360px,calc(100vw - 24px));background:var(--panel);border:1.5px solid var(--ink);border-radius:12px;padding:14px 16px 16px;box-shadow:0 12px 36px rgba(20,23,26,.25)}
 .tour h2{margin:10px 0 4px;font-size:16px}.tour p{margin:0 0 12px}
 @media (max-width:700px){.tour{left:12px;right:12px;bottom:12px;width:auto}.usg-row{grid-template-columns:48px minmax(0,1fr) 96px}.usg-row .val .muted{display:none}}
+
+/* ===== HELP PACK (pages6.js): start guides, news, feedback, glossary, access ===== */
+.hlp6-steps{list-style:none;margin:6px 0 0;padding:0;display:grid}
+.hlp6-steps li{display:flex;gap:12px;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.hlp6-steps li:last-child{border-bottom:0}.hlp6-steps li>div{min-width:0}
+.hlp6-news,.hlp6-fb{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.hlp6-news li,.hlp6-fb li{border-bottom:1px solid var(--line);padding-bottom:12px}.hlp6-news li:last-child,.hlp6-fb li:last-child{border-bottom:0}
+.hlp6-news .hd,.hlp6-fb .hd{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}
+.hlp6-news p,.hlp6-fb p{margin:4px 0 8px;color:var(--ink2);max-width:70ch;overflow-wrap:anywhere}
+.gls6{margin:0;display:grid}.gls6-i{padding:12px 0;border-bottom:1px solid var(--line)}
+.gls6-i dt{font-weight:650}.gls6-i dd{margin:3px 0 0;color:var(--ink2);max-width:72ch}
+@media (max-width:700px){.fbbtn{display:none}.hlp6-steps li{flex-direction:column;align-items:flex-start}}
+/* ===== END HELP PACK ===== */
+/* ===== commitment coverage (pages7.js) ===== */
+.cmt7-link{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 16px}.cmt7-link .callout{flex:1 1 320px;margin:0}
+/* ===== end commitment coverage ===== */
+
+/* ===== release 1.1 (pages8): ownership and trends BEGIN ===== */
+.own8-miss{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12.5px;font-weight:550;background:var(--crit-bg);color:var(--crit-t);margin:1px 2px 1px 0;white-space:nowrap}
+.own8-f select{margin-left:4px}
+.own8-defs{margin:0;padding-left:20px;display:grid;gap:8px}
+.trd8-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px}
+.trd8-card{min-width:0}
+.trd8-chg{font-weight:550}.trd8-chg.good{color:var(--good-t)}.trd8-chg.bad{color:var(--crit-t)}.trd8-chg.flat{color:var(--ink2)}
+/* ===== release 1.1 (pages8): ownership and trends END ===== */
+/* ===== release 1.1 (pages9): weekly executive digest and board pack ===== */
+.dig9-sec{padding:10px 0;border-top:1px solid var(--line)}
+.dig9-sec h3{margin:0 0 4px;font-size:14px}
+.dig9-sec p{margin:0 0 8px;color:var(--ink2);overflow-wrap:anywhere}
+.dig9 .li select{max-width:55%}
+/* ===== release 1.1 (pages9) END ===== */
+
+/* ===== release 1.1 (pages10): people and teams BEGIN ===== */
+.ppl10-src{display:block;color:var(--ink2);font-size:12.5px;margin-top:2px;overflow-wrap:anywhere}
+.tm10-ind{padding-left:calc(var(--d,0) * 22px)}
+.tm10-ind .rowlink{font-weight:600}
+.dlg .tw,.drawer .tw{max-width:100%}
+/* ===== release 1.1 (pages10) END ===== */
+
+/* Wide data tables scroll inside their panel instead of the page */
+.dt{max-width:100%;overflow-x:auto;position:relative}

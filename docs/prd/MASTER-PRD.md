@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Document** | OmniOps AI Master Product Requirements Document (living master) |
-| **Version** | 5.0-draft.9 |
+| **Version** | 5.0-draft.10 |
 | **Status** | Draft for review — not yet approved |
 | **Date** | 8 December 2026 |
 | **Owners** | TBD (product, architecture, governance) |
@@ -39,7 +39,7 @@ Discovery and inventory; evidence and confidence; relationships and topology; he
 
 | ID | Out of scope |
 |---|---|
-| SCP-001 | Autonomous infrastructure change, resizing, deletion, quarantine or live policy activation by any agent |
+| SCP-001 | Autonomous infrastructure change, resizing, deletion, quarantine or live policy activation by any agent. Correcting descriptive data at its source (owner, team, tags) after a person's confirmation is not infrastructure change and is governed by SRC-009 to SRC-015 |
 | SCP-002 | Executing merge, deployment or rollback (customer CI/CD and repository policy own execution) |
 | SCP-003 | Executing decommissioning (pending DEC-06; in no case available to AI execution) |
 | SCP-004 | Replacing customer IdP, CI/CD, ticketing or observability systems |
@@ -297,14 +297,215 @@ Recorded on 8 Dec 2026 from the product owner's review of what executives need. 
 | FUT-003 | **Security and patch posture** | Open critical vulnerabilities by tier and how many are past their fix deadline |
 | FUT-004 | **End of life and tech debt** | Systems on unsupported versions, with dates |
 | FUT-005 | **Unit economics** | Cost per customer, per transaction or per team, with trend against budget and forecast |
-| FUT-006 | **Commitment coverage** | How much of the cloud bill is covered by reserved or committed pricing, and what is wasted |
+| FUT-006 | **Commitment coverage** | Built in release 1.1 as CMT-001 to CMT-014: how much steady spend reserved, savings-plan and committed-use pricing covers, how well the commitments you hold are used, what to consider buying, and what ends soon. Advisory only: OmniOps never buys, changes or cancels a commitment (SCP-001). |
 | FUT-007 | **Ownership and tagging** | How much spend has no owner |
 | FUT-008 | **AI and model spend** | Tracking of model and AI service cost |
 | FUT-009 | **Vendor and contract renewals** | Upcoming dates and overlapping tools |
 | FUT-010 | **Change health** | Deployment frequency, lead time, failure rate and recovery time (the DORA measures) |
-| FUT-011 | **Risk register and board pack** | The top risks with owners, and a board-ready monthly pack exportable in one click |
+| FUT-011 | **Risk register and board pack** | The top risks with owners, and a board-ready monthly pack exportable in one click. The board pack export is built in release 1.1 (BRD-001 to BRD-006); the risk register is release 1.2 |
 | FUT-012 | **Trends and team views over time** | Month-on-month trends and team leaderboards of who is helping and who is stuck (release 1 has the current team view, PRG-008) |
 | FUT-013 | **External frameworks** | Map controls of a named framework (SOC 2, ISO 27001, PCI DSS, HIPAA, CIS benchmarks) to criteria, show failing controls by system and owner (TIR-010). Which framework comes first is open (DEC-28) |
+| FUT-014 | **Service health by tier** | Availability against each system's target, by tier, answering whether the business-critical systems are healthy now. Release 1.2 |
+| FUT-015 | **Decisions needed** | One list across the portal of everything waiting on a senior person (approvals, expiring commitments, overdue initiatives). Release 1.2 |
+| FUT-016 | **What changed since I last looked** | On opening, show only what moved: new risks, newly overdue work, verified savings. Builds on the weekly digest |
+| FUT-017 | **Ask in plain language** | Questions answered from the portal's own data with sources shown. Only after the data is real, so it never answers confidently from sample data |
+| FUT-018 | **Corrections at source** | Overrides, the Conflicts screen and write-back of descriptive data (SRC-001 to SRC-015). Release 1.2 |
+
+## 6C. Release 1.1: built in the prototype on sample data
+
+Release 1.1 adds the items below on top of release 1. Each is built as a prototype screen on SAMPLE data and, where the rule can be tested alone, as tested code in `packages/`. Reading real sources is still open work, as Appendix N says. IDs in each group are stable.
+
+### 6C.1 Commitment coverage and cost recommendations
+
+#### Requirements
+
+| ID | Requirement | Src |
+|---|---|---|
+| CMT-001 | **Coverage.** For each cost family (compute, database, cache, storage and others the tenant defines) the screen shows coverage: committed spend divided by eligible steady spend. Coverage can pass 100% when a family is over-committed, and is shown as "no steady spend" rather than a number when the family has none. | FUT-006, FIN-001 |
+| CMT-002 | **Steady spend uses the minimum, not the average.** Eligible steady spend is the lowest daily eligible spend in the window (default 90 days), scaled to a month. Invalid or negative samples are ignored. The average is shown beside it as evidence only. | NEW |
+| CMT-003 | **Utilization.** For existing commitments, utilization is used value divided by committed value, per family and overall. A commitment below 80% is flagged. Committed but unused spend is shown as a monthly amount. | NEW |
+| CMT-004 | **Uncovered steady spend** is steady spend minus committed spend, never below zero, per family and in total. It is the most any recommendation may cover. | NEW |
+| CMT-005 | **A commitment recommendation** names what would change (family, kind: reservation, savings plan or committed use; term 12 or 36 months; payment option no, partial or all upfront; on-demand value to commit), why, and an estimated monthly saving. It is sized down to the uncovered steady spend and says when it was. It states the quoted discount and that the discount is not checked against a contract. | FIN-002 |
+| CMT-006 | **The estimate is labelled an estimate** (FIN-002, PRN-013). It shows its assumptions, a confidence (high needs 90 or more days of history and a floor at least 80% of the average; medium needs 30 days and 50%; otherwise low), break-even months, and the risk if usage falls. It is never added to potential savings from stale assets, to verified savings, or to the cost program target. Only an L5 confirming a billing reduction on a cost-program initiative makes a saving realized (PRG-004, FIN-003). | PRN-013 |
+| CMT-007 | **Break-even and risk.** Break-even months is when cumulative cash paid on the commitment falls below what on-demand would have cost for the same usage: zero with no upfront payment, longer with more paid upfront. Risk if usage falls assumes a stated fall (default 20%) and shows the commitment left unused, the net monthly result after the fall, the total locked in over the term, and the utilization needed to pay off. Level: high when the net result turns negative, medium when any commitment would go unused, otherwise low. | NEW |
+| CMT-008 | **Cost recommendation record (generic).** A cost recommendation is its own record, separate from engineering recommendations (ENG-002). Fields: id, kind (commitment, rightsizing, idle resource, storage tiering), title, scope, evidence (list), assumptions (list), confidence, estimate (a monthly amount marked as an estimate), owner, status, expiry, deferral date, linked initiative, and its decision log. Kinds other than commitment reuse the same record, queue, statuses and log without a new design. | FIN-002, FIN-008 |
+| CMT-009 | **Statuses and who may decide.** proposed, accepted, deferred, rejected, handed out. Accepting needs L3 or above. Deferring needs a later date and returns the item to proposed on that date. Rejecting needs a reason. Handing out needs an accepted recommendation and the right to hand out cost work (PRG-002: L4 or above, or a tenant administrator). Rejected and handed-out items are closed. | PRG-002 |
+| CMT-010 | **Create a cost-program initiative.** After accepting, a person who may hand out work can create an initiative of kind commitments (kind follows the recommendation kind) in status proposed, with no owner, a target equal to the estimate, and a note that the target is an estimate. The recommendation becomes handed out and links to the initiative. The initiative is then handed out, tracked and verified under PRG-002 to PRG-004. | PRG-001 |
+| CMT-011 | **Expiry.** A cost recommendation expires (default 30 days) because usage moves. An expired recommendation cannot be decided and shows as expired until a fresh analysis replaces it. | ENG-002 (by analogy) |
+| CMT-012 | **Decision log.** Every proposal and decision on a cost recommendation is logged with date, who, action and note, shown in the drawer and in a queue-wide log on the screen, and written to the audit log (AUD-*). | NEW |
+| CMT-013 | **Expiring commitments.** Commitments ending within 90 days are listed soonest first, with days left, utilization and plain advice (check the size first when utilization is under 80%). Commitments past their end date stay listed as ended. Renewal, resizing and cancelling are done by a person in the cloud console. | NEW |
+| CMT-014 | **Advisory only.** The screen, the drawer, every dialog and the initiative text say OmniOps never buys, changes or cancels a commitment and never changes any resource (SCP-001). No agent can accept, defer, reject or hand out. Missing usage history is shown as no recommendation, never as a guess. | SCP-001 |
+
+Permissions (add to the Appendix F matrix): "Accept, defer or reject a cost recommendation": N N Y Y Y (L3 or above, CMT-009). "Create an initiative from a cost recommendation": N N N Y Y, or a tenant administrator (CMT-010, PRG-002).
+
+### 6C.2 Ownership and tagging; trends and team views
+
+#### Ownership and tagging
+
+| ID | Requirement | Src |
+|---|---|---|
+| OWN-001 | **Answer first.** The heading says what share of assets have an owner and how much monthly spend has none, computed from the register on screen. An empty register says ownership cannot be measured, never 0%. | USE-001, MET-002 |
+| OWN-002 | **What counts as an owner.** A named person or team. Blank, Unassigned, Unknown, None, n/a and a dash do not count. | MET-002 |
+| OWN-003 | **Required tags** are owner, team, environment, cost centre and tier. An asset is complete only with all five. | NEW |
+| OWN-004 | **Four tiles**: ownership coverage (assets with an owner); required-tag coverage (assets with all five tags, and the tag most often missing); unowned spend a month (amount, share of asset spend, number of assets); orphaned Tier 0 and Tier 1 (count and first names). Each tile shows a visual and its counts. | USE-012 |
+| OWN-005 | **Systems are counted separately from assets** in spend, because a system's cost already includes its assets. Unowned systems appear in the unowned-spend note and in the orphaned count. | NEW |
+| OWN-006 | **Fix list.** A data table (USE-010) of assets and systems that lack an owner or a required tag, unowned first, then by tier, then by cost. Filters by tier (including untiered), team (including no team) and missing tag. Export CSV matches the filtered rows and states SAMPLE. | USE-010 |
+| OWN-007 | **Assign owner** needs L4 or above, or a tenant administrator (`program.delegate`). Others see the button disabled with the reason. The form asks for the owner, and for team and cost centre only when those tags are missing. | ROL-012 |
+| OWN-008 | **Assigning updates the record and is audited.** The asset's owner changes, or for a tiered system `facts.ownerAssigned` becomes true, so the Tier compliance checklist shows the Owner criterion as passed at once. An audit entry names the person, the item and the owner. The person named is notified. | TIR-002, DOC-009 |
+| OWN-009 | **Drawer shows the missing tags.** Each of the five tags is listed as present or missing with a word, never colour alone. A Tier 0 or Tier 1 item with no owner says it fails its tier standard. | USE-003 |
+| OWN-010 | **Bulk fix hint.** The page links to Bulk uploads for fixing many owners at once, and says a second person approves and the change can be undone. | DAT-029 |
+| OWN-011 | **Orphaned means Tier 0 or Tier 1 with no owner**; such items fail the owner criterion of TIR-002. | TIR-002 |
+| OWN-012 | **Pure calculations** (has owner, coverage percentage, missing tags, tag coverage, unowned spend, orphaned critical) live in the domain package and are tested including empty input. A percentage with nothing to measure is null, never zero. | PRN-002 |
+
+#### Trends and team views
+
+| ID | Requirement | Src |
+|---|---|---|
+| TRD-001 | **Answer first.** The heading states, for the chosen range, how Tier 0 compliance, ownership coverage and verified saving moved. | USE-001 |
+| TRD-002 | **Range.** 3, 6 or 12 months in a pressed-state button group. Every chart, table and export follows it. | USG-009 |
+| TRD-003 | **Six measures, month on month**: total spend against budget, verified saving a month, Tier 0 compliance %, Tier 1 compliance %, ownership coverage %, runbooks in date % (Tier 0 and 1). The latest month is computed from the same functions as the other screens and equals them. | TIR-009 |
+| TRD-004 | **Small multiples, one axis each.** One chart per measure (spend and budget share one chart because both are dollars). No dual axis. Direct label of the latest value at the line end; a legend where two lines share a chart. | CHT-001 |
+| TRD-005 | **Hover and keyboard.** Each chart shows its values on hover and by arrow keys when focused. | CHT-003 |
+| TRD-006 | **Table and CSV.** Each chart has View as table. A table of all measures by month sits below, with Export CSV. The CSV starts with a SAMPLE line and matches the range. | CHT-001 |
+| TRD-007 | **Tiles compare this month with last month.** Each states the change in words: up or down, by how much (a percentage for money, points for percentages), and better, worse or within normal movement. An arrow is never alone. Movements inside the tolerance count as unchanged. | CHT-003 |
+| TRD-008 | **Team view.** One row per team with spend, verified saving, share of systems meeting standard and overdue initiatives, this month against last month, each with an arrow and words. Teams are alphabetical. No individual is named or ranked and the page says it is not a leaderboard. | PRG-008 |
+| TRD-009 | **SAMPLE labelling.** History is seeded, deterministic and invented; the page and every export say so. | PRN-007 |
+| TRD-010 | **Pure calculations** (month delta, better or worse by measure, series direction, direction in words) live in the domain package and are tested. A percentage change from a zero base is null. | NEW |
+
+### 6C.3 People and Teams
+
+OmniOps is the **source of truth for the organisation's infrastructure, people, teams and service health as the executives see them**. It does not replace the systems that own each fact. It reads them, reconciles them, keeps the provenance of every value, shows where sources disagree, and lets a person with the right to do so approve one merged record.
+
+#### Sources of truth
+
+| Field | System of record | Notes |
+|---|---|---|
+| Person, email, status (active, on leave, left) | Identity provider (Entra ID, Okta, Google Workspace) | Joiners and leavers come from here (ROL-015) |
+| Title, manager, city | Identity provider; the HR system where one is connected (optional) | HR is optional. Without it, a missing title, manager or city is Unknown |
+| Team membership | Directory groups, Microsoft Teams, GitHub or GitLab teams | Directory groups win when sources disagree (TEAM-012) |
+| Team lead, parent team | Directory group manager, service catalog | Service catalog wins for parent team |
+| System ownership | Service catalog, CMDB, CODEOWNERS | Feeds owner labels on Tier compliance and Ownership |
+| On-call | PagerDuty | A system with no rota is a gap only when the rota is known to be absent (TEAM-008) |
+| Cost allocation and cost centre | Cloud tags and the service catalog | Service catalog wins for cost centre |
+| Level and named roles | OmniOps itself, granted and audited (ROL-012) | Everyone in the directory is a viewer by default (ROL-014) |
+| The reconciled view | **OmniOps** | Holds one record per team and person with a source and an observed time on every field |
+
+#### People
+
+| ID | Requirement | Src |
+|---|---|---|
+| PPL-001 | **Answer first.** The People directory heading says how many people are in the directory and how many who have left are still on a team. | USE-001 |
+| PPL-002 | **Work facts only.** OmniOps holds a person's name, email, title, manager, team, city (not an address) and status. It holds no date of birth, home address, phone number, pay, performance, health, leave reason or any other personal data, and the data model has no field for them. | PRN-001, ROL-015 |
+| PPL-003 | **Directory table** uses the standard data table (USE-010, USE-011): search, per-column filter, sort, pagination and a CSV of the filtered rows that states SAMPLE in its name. | USE-010 |
+| PPL-004 | **Person drawer** shows status, title, email, city, manager, manager chain, team or teams, level, named roles, owned systems, on-call, and open cost initiatives owned. | USE-003 |
+| PPL-005 | **Source beside every fact.** Each fact in the drawer names its source and when it last synced. A source that is behind schedule says so. | USE-004, PRN-001 |
+| PPL-006 | **Unknown is not blank.** A missing title, manager, city or on-call record is shown as Unknown, sorts last, and is never shown as zero, blank or negative. | PRN-002, USE-011 |
+| PPL-007 | **Manager chain** is read from manager links up to the top, stops on a cycle, and shows Unknown where the manager is not known. | NEW |
+| PPL-008 | **Level and roles are read, not edited here.** The drawer reads the level and named roles that Admin holds and links to the Admin "People and roles" tab. People who have no grant show level L1 and "viewer by default". | ROL-012, ROL-014 |
+| PPL-009 | **People come from the directory.** The directory lists only people the identity provider vouches for. A person who leaves is shown with status Left and loses access at the next sync (ROL-015). | ROL-014, ROL-015 |
+| PPL-010 | **Leavers are visible.** A person with status Left who is still on a team, still named owner of a system, or still on an on-call rota is called out at the top of the drawer. | NEW |
+| PPL-011 | **No ranking.** Nothing on these screens scores, ranks or compares individuals. Counts are about data quality. | PRG-008 |
+| PPL-012 | **Sources of truth table** on the People directory states, for each fact, the system of record and its last sync, with a CSV. | NEW |
+| PPL-013 | **SAMPLE labelling.** Names, emails and teams are invented; every screen and CSV says so. | PRN-007 |
+| PPL-014 | **Keyboard and narrow screens.** Rows open the drawer by keyboard; tables become cards at 390 px with no horizontal scroll. | USE-011 |
+
+#### Teams
+
+| ID | Requirement | Src |
+|---|---|---|
+| TEAM-001 | **Team record.** id, name, lead (or none), members, cost centre, parent team (or none), and for each field a source and an observed time. A field with no source says so. | PRN-001 |
+| TEAM-002 | **Organisation structure.** A table with parents before indented children, showing lead, member count, cost centre, systems owned, monthly cost of those systems, Tier 0 and Tier 1 systems meeting the standard (with a meter and the count), open data problems, and Open. Cost and tier figures use the same functions as Tier compliance. | TIR-002, USE-012 |
+| TEAM-003 | **Team drawer** shows the open problems for the team, lead, parent, cost centre, members, systems, on-call, initiatives, the monthly confirmation state, and the sources comparison. | USE-003 |
+| TEAM-004 | **Sources compared.** A table of lead, members, cost centre and parent team as the OmniOps record, the directory group, GitHub and the service catalog say them, with the sync time of each source. Differences are marked in words (Differs or Agree), not by colour alone. A source that lacks the team says so; a field a source does not provide is Unknown and never counts as a disagreement. A CSV of the table is available. | PRN-002 |
+| TEAM-005 | **Findings.** `teamHealth` returns typed findings: no lead, one member, member has left, member not in directory, looks like a duplicate, person on three or more teams, no on-call cover, owns no systems, missing in a source, sources disagree. Order is by type then by subject. Each finding names the teams it affects. | NEW |
+| TEAM-006 | **Leavers and unknown people.** A member (or lead) with status Left is reported as a leaver. A member id the directory does not know is reported separately; it is not assumed to have left. | PRN-002 |
+| TEAM-007 | **Duplicates and over-counting.** Two teams are duplicate-looking when the shared members are at least 80% of their combined members (shared over union). A team inside a much larger team is therefore not flagged. A person on three or more teams is flagged once. | NEW |
+| TEAM-008 | **On-call.** A team is flagged only when it owns systems, none has on-call cover, and at least one is known to lack it. A team whose systems all have unknown on-call is not flagged. | PRN-002 |
+| TEAM-009 | **Sources.** A team present in one source and absent from another is flagged. A source that returned no teams is unknown, not a source that lacks every team. A disagreement is raised for lead, members (as a set, order ignored) or cost centre, only between sources that provide the field. | PRN-002 |
+| TEAM-010 | **Answer first.** The Team data health heading reads "N problems across M teams", counting open problems and the distinct teams they affect; with none it says no problems were found. | USE-001 |
+| TEAM-011 | **Propose merged record.** `proposeTeam` returns a proposed record and every difference, and applies nothing. The dialog lists what each source says, the proposed value, why, and whether it changes the record. Approving applies it, records the source on each changed field and writes an audit entry. If nothing would change, approving says so. | USE-002 |
+| TEAM-012 | **Merge rule.** Per field, the preferred source wins (directory group for lead and members, service catalog for name, cost centre and parent team); an unlisted source ranks last; a tie goes to the newer observation. A source may clear a field (null). The preference order is data, not code. | DEC-TEAMS A manual override (SRC-002) always beats the preferred source and the sync. |
+| TEAM-013 | **Confirmation due.** `confirmationDue(team, lastConfirmedAt, today, days = 30)` returns due on day 30 and overdue after it, with days since and days overdue. A team never confirmed, or with an unreadable date, is due and overdue with no day count. | NEW |
+| TEAM-014 | **Confirm your team.** Once a month the team lead sees the teams that are due and can Confirm (lead, member count, cost centre and systems shown) or Correct (lead, cost centre, and a required note on what was wrong, including members to add or remove, which is changed in the directory group). Each is logged in the team's confirmation history with who and when, and audited. A correction applies the lead and cost centre and records "Team lead correction" as the source. | NEW |
+| TEAM-015 | **Permissions.** Editing a team record needs L4 or above, or a tenant administrator (`team.edit`, same rule as handing out work, PRG-002). Confirming or correcting a team needs that team's lead, or L4 or above, or a tenant administrator (`team.confirm`). A disabled button says why. Every change is audited with the person, the team and the change. | ROL-012, GOV-003 |
+| TEAM-016 | **Fixes.** Each problem type has one fix: assign lead (choose an active member), remove from team (leaver or unknown person; warns if they are the lead), merge teams (members combined, children moved, the other record removed; blocked while both own systems), add on-call link (https link; treats the team as covered until the service catalog next syncs), confirm as intended (one member, many teams, no systems; needs a reason and leaves the open count), propose merged record (missing in a source, sources disagree). | NEW |
+
+### 6C.4 Weekly executive digest and board pack
+
+#### Weekly executive digest
+
+| ID | Requirement | Src |
+|---|---|---|
+| DIG-001 | **A weekly executive digest.** A new notification topic, **executive-digest**, sends one plain-text email a week that says how the organisation is doing, built from the same facts as the executive scorecard (EXE-001). Any signed-in person, at any level, can preview the digest they would receive (read-only; nothing is sent or stored). | NEW (user-directed) |
+| DIG-002 | **Content.** Six items, each with one line of facts and a link to the record: spend against budget; verified saving against the program target (estimates are never counted, PRN-013); Tier 0 and Tier 1 compliance; overdue initiatives; what is waiting for this person to decide; what changed this week. A figure that has not been reported says so ("No spend figure has been reported yet") and is never filled in or shown as a pass (PRN-002). The subject is "OmniOps weekly executive digest, <ISO week>". Figures show the date they are as of (EXE-001). | NEW |
+| DIG-003 | **Personal choice, off by default.** Each person has a preference **executiveDigest** with on or off and a weekday (Monday to Sunday, default Monday), stored with their other notification preferences. Everyone starts with it off. It is validated, and an invalid value is refused with a reason. **Recipient scope:** the figures are the tenant's, but "waiting for your decision" lists only what that person may decide (separation of duties: never their own request, GOV-003, DAT-034), and "what changed" lists asset changes only for L3 and above (NTF-005), never the audit log itself (ROL-005). | NEW |
+| DIG-004 | **Who is mailed and who can send.** The recipients are the people in the tenant who turned the digest on, who have an email address, and whose chosen weekday it is (in their own time zone when they set one). **Only a tenant administrator can send** (a schedule runs the same operation; an administrator can also send now to everyone subscribed, whatever their weekday). Everyone else gets 403. **Quiet hours, the daily digest and in-app only do not apply** to this email (NTF-012 covers asset-change email only). | NEW |
+| DIG-005 | **Once per person per ISO week.** The notification for a person and an ISO week (for example 2026-W50; weeks start on Monday and belong to the year of their Thursday) has a fixed identity, so a repeated send, or two administrators sending, never mails the same person twice that week. A digest that failed to send is retried by the next send, and only that one. | NEW |
+| DIG-006 | **Never blocks, always recorded.** A failing provider never fails the send action. Each digest has a status (queued, sent, failed) and the error, shown to administrators and retried (NTF-008). The send is audited with the week and the counts of sent, failed and skipped, and says why each person was skipped (no email, not their day, already sent). | NEW |
+| DIG-007 | **Tenant isolation.** Facts, recipients and decisions come only from the caller's tenant. A tenant administrator can send only to their own tenant, and no digest ever contains another tenant's figures or records (ARC-007). | NEW |
+| DIG-008 | **Prototype.** Notification preferences show the weekly digest switch and its weekday, and a **Preview this week's digest** dialog builds the digest in the browser from the same facts, with each item linking to its page. See UX-039. | NEW |
+
+#### Board pack
+
+| ID | Requirement | Src |
+|---|---|---|
+| BRD-001 | **Export board pack.** The Executive scorecard has an **Export board pack** action next to Export CSV. It replaces the "formatted board pack is future work" note in EXE-003 for the print-ready HTML pack; a designed PDF with tenant branding stays future work (FUT-011). | NEW (user-directed) |
+| BRD-002 | **One page.** The pack is one A4 landscape page. It opens on the answer sentence of the scorecard, then six tiles (spend against budget, verified saving, Tier 0, Tier 1, initiatives overdue, runbooks in date), compliance by tier, the cost program by team, the top Tier 0 and Tier 1 gaps, and the decisions needed (what is pending, who it waits on, when). If there are more decisions than fit, it says how many more are in OmniOps. | NEW |
+| BRD-003 | **Opens and downloads.** The action opens the pack in a new window, ready to print or save as PDF (a Print button, hidden when printing), and also downloads it as a single .html file named omniops-board-pack-<date>.html. If the browser blocks the new window, the file is still downloaded and the message says so. | NEW |
+| BRD-004 | **Labelled.** The pack shows the date and the time the figures are as of, "Prepared from OmniOps AI", and, while the data is sample data, a **SAMPLE DATA** label and a line saying all figures are invented. | NEW |
+| BRD-005 | **Self-contained.** The file makes no external request: no fonts, scripts, images or styles are loaded from anywhere, and no data leaves the browser. It uses the system font and works offline. | NEW |
+| BRD-006 | **Same facts.** Every figure comes from the same calculation as the scorecard, so the pack and the page never disagree. It states that a saving counts only when confirmed against billing by someone other than the owner, and that targets and verified savings are never added (PRN-013, FIN-003). | NEW |
+
+### 6C.5 Help pack
+
+#### Glossary
+
+| ID | Requirement | Src |
+|---|---|---|
+| GLS-001 | **A Glossary screen** (Support group, between About and Help) opens on a sentence giving the term count and tells the person how to search. | ABT-007 |
+| GLS-002 | **At least 40 terms**, each with a plain definition of one or two sentences and a topic. Required terms include SLI, SLO, SLA, error budget, RTO, RPO, runbook, tier 0 to tier 3, production readiness, potential and realized savings, evidence, evidence snapshot, watermark, MCP, BYOC, RLS, DORA, commitment coverage, levels L1 to L5, named role, separation of duties. | ABT-007 |
+| GLS-003 | **Live search and topic filter.** Typing filters on every word across term, definition and topic while focus and cursor stay in the box. Topic buttons are a pressed-state group. A Clear action resets both. | HLP-002 |
+| GLS-004 | **Count announced.** "N of M terms shown" is a polite live region. An empty result says what to do next and offers Open Help (USE-005). | HLP-002 |
+| GLS-005 | **Where it appears.** Every term has a button to the screen where it is used. | NEW |
+| GLS-006 | **Honest and plain.** Definitions state that a saving is realized only after billing confirms it, that Unknown is never zero, and that OmniOps never stops or deletes an asset. Terms come from this document (section 2.1) and Appendix F and H. | PRN-011 |
+
+### 6C.6 Status of the future-release items
+
+- **FUT-007 Ownership and tagging**: scheduled in release 1.1 and specified by OWN-001 to OWN-012. Prototype built (SAMPLE data). Still open: reading real tags from sources, tag-policy enforcement, spend attribution by owner.
+- **FUT-012 Trends and team views over time**: scheduled in release 1.1 and specified by TRD-001 to TRD-010. Prototype built (SAMPLE history). Still open: real monthly snapshots. The "team leaderboards" wording is withdrawn: release 1.1 shows team facts only and never ranks people (TRD-008). TIR-009 (monthly compliance trend) is delivered by TRD-003.
+- Release 1.1 adds People and Teams. Built as a prototype on SAMPLE data. Still open: reading the real identity provider, directory groups, Microsoft Teams, GitHub or GitLab, service catalog and PagerDuty; correcting a source from OmniOps is planned for release 1.2 and only for descriptive data (SRC-009 to SRC-015); until then a manual override (SRC-002) is how a correction is kept.
+
+---
+
+## 6D. Source of truth, manual overrides and corrections at source (release 1.2, planned)
+
+OmniOps aims to be the view of record that executives rely on for infrastructure, people, teams and service health. That only works if every fact says where it came from, a person's correction is never silently lost, and a correction can be sent back to where the fact lives. Release 1.1 shows sources and keeps corrections inside OmniOps in some screens; this section is the rule for all of them and is built in release 1.2.
+
+| ID | Requirement | Src |
+|---|---|---|
+| SRC-001 | **Provenance on every fact.** Every fact about an asset, person, team, owner or tag shows beside it where it came from, when it was last confirmed and whether another source disagrees. A fact with no known source is shown as Unknown (PRN-002). | NEW (user-directed) |
+| SRC-002 | **Manual overrides take preference over sync.** A correction made by a person in OmniOps is stored as a **manual override** in its own layer. Each field keeps the synced value, the override (if any) and the value shown. The shown value is the override. A sync never replaces, clears or hides an override. The override is tagged Manual override with who set it, when and the reason, in every view and export. | NEW (user-directed) |
+| SRC-003 | **What can be overridden.** Descriptive fields: owner, team, cost centre, environment, criticality, tags, runbook link, manager, team membership. Observed facts (billed cost, usage, health, timestamps, run results) are never overridden, because the screen would then be wrong on purpose. | NEW |
+| SRC-004 | **The source is still read.** While an override exists the field also shows "source says: value" whenever the source value differs. The difference is listed on the Conflicts screen (SRC-009). | NEW |
+| SRC-005 | **Overrides retire themselves.** When the source later holds the same value as the override, the override closes as "confirmed at source" and the field shows the source as its origin. | NEW |
+| SRC-006 | **Overrides are reviewed.** Each override has a review date (default 90 days, tenant-tunable). One past its review date appears in the data health views until someone confirms, changes or removes it. | NEW |
+| SRC-007 | **Who may override.** The people who may correct that kind of data today: the owner or the team's lead, L4 or above, or a tenant administrator. Every override is audited and can be reverted in one step; reverting shows the synced value again. | NEW |
+| SRC-008 | **Overrides view.** A screen lists every field currently overridden by source, team and age, with a count per source, so a source with many overrides is seen as a data problem to fix at the root. | NEW |
+| SRC-009 | **Conflicts screen.** Lists every field where an override and its source disagree. Each row shows the field, the override, the source value, who set it and when, and asks what should happen. | NEW (user-directed) |
+| SRC-010 | **The options depend on what OmniOps can do for that source and field.** Write access granted: *Correct at source* (the default), Keep override, Accept source value. No write access but a ticket or pull request is possible (for example a service catalog or CODEOWNERS): *Open a ticket or pull request to correct it*, Keep override, Accept source value. Read only: Keep override and Accept source value, with the reason and who administers that source. | NEW (user-directed) |
+| SRC-011 | **It asks; it never decides.** Even where write access exists, correcting at source is a visible choice that shows the exact change (source, field, before and after). Nothing is pushed silently, and no agent can choose it (PRN-005). | NEW |
+| SRC-012 | **Write access is a separate grant.** A source is connected read-only by default. Writing needs its own narrower grant (for example edit tags, never edit resources), shown on the connection, approved by a tenant administrator, and switchable per source and per field. The default is off. | NEW |
+| SRC-013 | **Write flow and honesty.** A correction sent to a source has the statuses queued, sent, confirmed at source, failed. It is confirmed only when the next read matches. If the source changed while the correction waited, both values are shown and the person chooses. A rejected write leaves the override in place and says why. | NEW |
+| SRC-014 | **People data.** A change to a person's directory record (manager, team, group) is sent as a request to the directory owner unless the tenant's policy allows a direct write. | NEW |
+| SRC-015 | **Bulk, evidence, scope.** Several conflicts from one source can be handled together after a preview, with evidence kept as for bulk upload (DAT-038). Correction at source applies to descriptive data only: it never resizes, deletes, stops, reconfigures or changes policy on a resource (SCP-001, PRN-005, SAF-005). | NEW |
+
+Acceptance: see ACC-053. In short, a manual override survives every sync and is shown tagged with who, when and why; a source that later matches closes the override as confirmed at source; an override past its review date appears in the data health views; observed facts cannot be overridden; the Conflicts screen offers Correct at source only where a write grant exists, shows the exact change first, records queued, sent, confirmed or failed, and never writes without a person's choice; an infrastructure change is never offered. Scenarios (Appendix G): Sync over override (sync brings a different owner, the override still shows), Source catches up (override retires), Read-only source (only Keep and Accept offered with a reason), Source changed while waiting (both values shown), Rejected write (override stays, reason shown).
+
+### 6D.1 Release 1.2 plan (proposed)
+
+Overrides, the Conflicts screen and correction at source (SRC-001 to SRC-015, FUT-018); service health by tier (FUT-014); the reliability scorecard (FUT-001); the risk register (FUT-011); and a single list of decisions needed from a senior person (FUT-015). Release 1.1 is what section 6C describes.
+
+---
 
 ## 7. AI engineering review and recommendations
 
@@ -415,7 +616,7 @@ Recorded on 8 Dec 2026 from the product owner's review of what executives need. 
 
 ### 12.1 Workspaces
 
-Command: **Executive Scorecard**; **How OmniOps is doing**; Master Dashboard; Executive Insights. Operations: Health & Log Intelligence; Monitoring & Incidents; Asset Inventory; Asset Topology. Intelligence: AI Engineering Review; FinOps & Cost Intelligence; Security & Governance. Governance: Stale Asset Management; **Cost Program**; **Tier Compliance**; **Bulk Uploads**; Approval Centre; Progress & Follow-ups; Reports & Insights. Platform: Data Catalog; **MCP Repository**; Integration Marketplace; Admin Control Center; Platform Operations; **Agent Operations Center** (v4 §7). Support: **About**; **Help**. Plus a unified **Activity & Notifications** surface (v4 §8).
+Command: **Executive Scorecard**; **How OmniOps is doing**; **Trends**; Master Dashboard; Executive Insights. Operations: Health & Log Intelligence; Monitoring & Incidents; Asset Inventory; Asset Topology. Intelligence: AI Engineering Review; FinOps & Cost Intelligence; **Commitment Coverage**; Security & Governance. Governance: Stale Asset Management; **Cost Program**; **Tier Compliance**; **Ownership and Tagging**; **Bulk Uploads**; Approval Centre; Progress & Follow-ups; Reports & Insights. Platform: Data Catalog; **MCP Repository**; Integration Marketplace; Admin Control Center; Platform Operations; **Agent Operations Center** (v4 §7). People: **People**; **Teams**; **Team Data Health**. Support: **About**; **Glossary**; **Why can't I do this?**; **Help**. Plus a unified **Activity & Notifications** surface (v4 §8).
 
 ### 12.2 Minimum content per workspace
 
@@ -451,6 +652,18 @@ Command: **Executive Scorecard**; **How OmniOps is doing**; Master Dashboard; Ex
 | UX-021 | People and roles (Admin Control Center, Roles tab) | Table of people with level, named roles and roles included through another role; change roles (give or remove) where the viewer is allowed, with the reason shown when not; hand over the super administrator role (super administrator only) | NEW |
 | UX-022 | Email delivery (Admin Control Center, Notifications tab) | Provider, sender, vault reference; edit for tenant administrators; the table of who is emailed for what (Appendix I) | NEW |
 | UX-023 | Bulk upload (Asset Inventory) | Download template; paste or choose a file; preview with create, update, no-change and rejected counts and the rows behind them; rejected rows with row, column and reason; submit for approval; list of uploads with state and Approve and Reject for eligible people | NEW |
+| UX-031 | Help, Start here | The role guides of HLP-009 to HLP-012, above the FAQ. | NEW |
+| UX-032 | Report a problem or suggest a change | The dialog and feedback list of HLP-014, HLP-015. Reachable from the top bar and Help. | NEW |
+| UX-033 | Why can't I do this? (Support group) | The page in HLP-017 to HLP-019. | NEW |
+| UX-034 | Glossary (Support group) | The page in GLS-001 to GLS-006, and What's new in Help (HLP-013). | NEW |
+| UX-035 | Commitment coverage (Intelligence group, after FinOps and cost) | An answer-first heading with coverage, utilization and the estimated monthly saving; four tiles (coverage, utilization, uncovered steady spend, estimated saving labelled Estimate); coverage by family as meters with a line at 100%; the Cost recommendations queue (what to change, why, estimated saving with confidence, break-even and risk, status); commitments ending within 90 days; and a decision log. A drawer shows the evidence (lowest, average and highest day, history length, existing and uncovered commitment), assumptions, risk and log, with Accept, Defer, Reject and, once accepted, Create cost-program initiative. Disabled buttons say why on activation. The FinOps screen links here with a short callout. No horizontal scrolling at 390 px. | NEW |
+| UX-036 | Ownership and tagging (Governance group, after Tier compliance) | The page in OWN-001 to OWN-012: answer heading, four tiles, filterable fix table, Assign owner dialog, tag drawer, Bulk uploads hint, definitions | NEW |
+| UX-037 | Trends and team views (Command group, after How OmniOps is doing) | The page in TRD-001 to TRD-010: answer heading, range control, tiles with change in words, six small multiples with table view, team table, all-measures table, CSV | NEW |
+| UX-038 | **Board pack action.** The Export board pack button sits beside Export CSV, is reachable by keyboard, names what it does, and on completion says in plain words whether the window opened and that a file was saved. The pack page has a visible Print button, is readable without colour (status is always text), and works on a phone: below 900 px it becomes one column with no horizontal scroll. | NEW | NEW |
+| UX-039 | **Digest preference and preview.** The weekly digest switch and weekday sit with the other notification preferences, with a one-line explanation (what it contains, off unless turned on, quiet hours do not hold it). The weekday is disabled while the digest is off. **Preview this week's digest** opens a dialog (focus inside, Escape closes) with the subject, the six items and an "Open <page>" button for each, says whether this is only a preview, and offers a text download. The dialog fits 390 px with no horizontal scroll. | NEW | NEW |
+| UX-040 | People directory (People group) | The page in PPL-001 to PPL-014: answer heading, tiles, searchable table, person drawer with source beside each fact, sources of truth table, link to Admin People and roles | NEW |
+| UX-041 | Teams (People group) | The page in TEAM-001 to TEAM-004: answer heading, tiles, organisation structure table, team drawer, sources comparison, Propose merged record dialog | NEW |
+| UX-042 | Team data health (People group) | The page in TEAM-005 to TEAM-016: answer heading, problems by type, problems table with a Fix button each, Confirm your team, confirmations table, CSV on every table | NEW |
 
 ### 12.3 Agent Operations Center
 
@@ -507,6 +720,7 @@ Command: **Executive Scorecard**; **How OmniOps is doing**; Master Dashboard; Ex
 | NTF-010 | **Administrators are told of administration changes.** Any change to email settings, to tenant administrators or to the super administrator sends an email to every tenant administrator and the super administrator, with the actor, what changed and when. | NEW |
 | NTF-011 | **Email delivery is configured per tenant.** A tenant administrator chooses the provider (SMTP, a cloud email service, a webhook relay, or the internal outbox for testing), the sender address and name, and the provider details (host and port, region, or address). Credentials are never entered or stored in the setting: only a reference to the vault (SEC-005) is. Invalid settings are refused with a reason. The platform can send through a webhook relay, through **Resend** (a cloud email service with a free plan, HTTPS only, the API key read from the vault reference), and through the internal outbox for testing. A provider the platform cannot yet send with (SMTP, Amazon SES) is accepted but marked "cannot send", and its deliveries are recorded as failed (NTF-008) instead of being dropped. Until a tenant sets this up, the platform default applies. | NEW |
 | NTF-012 | **Quiet hours, digests and in-app only (personal).** Each person can set quiet hours (a start, an end and their time zone offset), choose a daily digest, or choose in-app only for asset changes. These apply to **asset-change email only**. Approval emails and tenant-settings emails are always sent at once (NTF-004). Held email is kept (status held) and sent as one digest email when the person asks for it or when the daily digest runs; a digest is one email whatever the number of changes. An in-app item is never emailed. The in-app list shows all of them, held or not. | NEW (user-directed) |
+| NTF-013 | **Executive digest topic.** The weekly executive digest (DIG-001 to DIG-007) is a notification topic, **Executive digest**. It is informational, off by default and switched on by the recipient; unlike asset-change email it is not held by quiet hours or the daily digest, and unlike approval email it can be switched off. It appears in the in-app list like every notification (NTF-004). Appendix I has the row. | NEW |
 
 ### 12.7 MCP repository (NEW)
 
@@ -555,6 +769,20 @@ A workspace in the Platform group that shows which MCP servers the organisation 
 | HLP-006 | **It says when it does not know.** Below a minimum score it replies plainly that it has no answer and suggests the search box and example questions. It never invents an answer. | PRN-011 |
 | HLP-007 | **No network and no model.** The assistant and the tour run entirely in the browser. | NEW |
 | HLP-008 | **Conversation is live to assistive technology** (`role="log"`, polite). Sending keeps focus in the input. | NEW |
+| HLP-GLS | The Glossary has 40 or more terms; searching "rto" shows the RTO entry only plus any definition that mentions it; searching a word in no entry shows the empty state and count 0; every "Where it appears" button opens an existing screen; typing keeps focus in the box. | GLS-001 to GLS-006 |
+| HLP-GUIDE | Each of the four guides shows exactly five steps; every step button opens a screen that exists; the default guide matches the role of the signed-in demo person (Dara: Administrator, Elena and Farid: Approver, others: Team lead). | HLP-009 to HLP-012 |
+| HLP-FB | Submitting feedback with an empty note is refused; a valid note appears in the Help list, adds one audit event and shows a toast; the screen field is filled with the screen the person was on. | HLP-014, HLP-015 |
+| HLP-009 | **Start here guides.** Help opens with a "Start here" panel above the FAQ. A pressed-state button group offers four role guides: Executive, Team lead / system owner, Approver (L5 or tenant administrator) and Administrator. The guide for the signed-in person's role is preselected and marked as suggested until they choose another. | NEW |
+| HLP-010 | **Five steps each.** Every guide is an ordered list of exactly five steps. Each step has a title, one plain sentence and an "Open ..." button that goes to a real screen. A step never links to a screen that does not exist. | NEW |
+| HLP-011 | **Guide content.** Executive: scorecard, FinOps, tier compliance, cost program, How OmniOps is doing. Team lead: inventory, tier gaps, stale assets, cost program, progress. Approver: Approval Centre, stale, verify savings, bulk uploads, Why can't I do this?. Administrator: roles, integrations, agents, MCP repository, platform operations. | HLP-001 |
+| HLP-012 | **Keyboard and focus.** Guide buttons and step buttons are native buttons in the tab order. Choosing a guide keeps focus on the chosen button. | HLP-003 |
+| HLP-013 | **What's new.** Help lists release notes for the last four drafts, newest first, each with date, a title, a plain summary and buttons to the changed screens. Notes are sample content and match the version history (section 20). | DOC-010 |
+| HLP-014 | **Report a problem or suggest a change.** A button in the top bar and in Help opens a form dialog with a type (problem, suggestion, question), the current screen filled in automatically (editable) and a required free-text note. An empty note or screen is refused with a message. | NEW |
+| HLP-015 | **Feedback is recorded and shown.** A submitted note is stored in the prototype's feedback list (`D.feedback`), an audit event "Submitted feedback" is written with the person, id, type and screen, and a toast confirms. Help lists the latest six notes with type, time, person and screen. Prototype only: nothing leaves the browser; the Help text says so. | PRN-014 |
+| HLP-016 | **Narrow screens.** On a phone width the top-bar feedback button is hidden to save room; the Help button remains. No Help section causes horizontal page scroll at 390 px. | UX-004 |
+| HLP-017 | **A Why can't I do this? screen** (Support group) shows the signed-in person's name, title, level and named roles (marking roles included in a higher role), and the permission check for every action the product gates. | ROL-012 |
+| HLP-018 | **Each action row** shows a plain label, a result (Allowed, Sometimes, Not allowed; never colour alone), the reason, the rule in one line and who can do it in the sample directory. The reason for Not allowed is exactly the text the permission check returns, so it matches the message shown when a disabled button is pressed elsewhere. | USE-005 |
+| HLP-019 | **Follows the person.** Switching the demo person, from the person menu or from the buttons on the page, recomputes the heading counts and every row. A filter (All, Allowed, Not allowed) narrows the table. A hint explains switching and that real levels and roles come from the directory and a tenant administrator. | ROL-014 |
 
 ### How OmniOps is doing
 
@@ -620,13 +848,13 @@ This report is about the tool itself, not about the estate. Until real telemetry
 | DAT-027 | **Event handling.** Events are de-duplicated, ordered per resource, coalesced over a short window when a resource changes repeatedly, and verified by a periodic poll (events can be lost). An event storm turns into batches instead of one read per event. A source with no event feed is polled at the fastest safe interval (DAT-015). | NEW |
 | DAT-028 | **Freshness is visible.** Each type shows its configured mode, what it is doing now, why (for example "call budget 75% used, so polling backs off one step"), and the age of its newest data against its target. Changes of mode by the scheduler are recorded in the run history. A tenant's freshness targets are part of its SLOs (DEC-10), and a type missing its target raises the alert in JOB-029. | NEW |
 | DAT-029 | **Bulk upload from Excel or CSV.** A user with the right permission (DAT-034) can create and update assets of one asset type by uploading an Excel (.xlsx) or CSV file. Every asset type offers a downloadable template: the identity column first, then only the fields that can be bulk-edited. Limits are 10,000 rows and 10 MB per file; larger sets are split. | NEW |
-| DAT-030 | **Only managed fields can be bulk-edited.** A field is either *discovered* (it comes from the source and only a run can change it) or *managed* (people own it: owner, environment, criticality, cost centre, tags, notes). An upload may set managed fields only. A column for a discovered field is refused with the reason, so a spreadsheet can never overwrite what the source says. The type's owner chooses which fields are managed (default: none until chosen). | NEW |
+| DAT-030 | **Only managed fields can be bulk-edited.** A field is either *discovered* (it comes from the source and only a run can change it) or *managed* (people own it: owner, environment, criticality, cost centre, tags, notes). An upload may set managed fields only. A column for a discovered field is refused with the reason, so a spreadsheet can never overwrite what the source says. The type's owner chooses which fields are managed (default: none until chosen). | NEW Exception (DEC-30, SRC-003): a person may record a manual override on a descriptive field even when the source supplies it; the source value is kept beside it and the override wins in every view. Observed facts are never overridden. |
 | DAT-031 | **Rows are matched by the identity key** (DAT-017). A row whose key exists updates that asset; a row whose key does not exist creates a *manually registered* asset, unless the uploader turns creation off. A blank cell means "leave unchanged"; the text `[clear]` empties a managed field. A file with a repeated key is refused on the repeated rows. | NEW |
 | DAT-032 | **Preview before anything changes.** Every upload is checked first and shows: rows to create, update, leave unchanged and reject; for each update the before and after values; and for each rejected row the row number, the column and a plain reason. The rejected rows can be downloaded as a file with a reason column, fixed and uploaded again. Nothing is written until the user confirms the preview. | NEW |
 | DAT-033 | **Validation uses the type's own rules.** Values are checked against field type, choices, required fields (for creates) and sensitive-field rules. Header problems (unknown column, discovered column, missing identity column) refuse the whole file. The user chooses *stop if any row is rejected* (default) or *apply the valid rows and report the rest*. | NEW |
 | DAT-034 | **Review and approval.** An upload never changes data by itself. An L4, an L5 or anyone with the data-import-admin role can submit one; it then waits as a *pending upload* until an L5 or a tenant administrator reviews the preview (DAT-032) and approves it. The approver is never the submitter (GOV-003). Only approved uploads change data. The approval is bound to the file's hash and preview: if the target assets change before approval, the preview is rebuilt and approval is asked again (DAT-022). Sensitive fields can be submitted by L5 only. A change to a field used as evidence invalidates dependent approvals (DAT-022); a protected asset is changed only by someone allowed to unlock it. | NEW |
 | DAT-035 | **Audit and undo.** One batch record stores who, when, file name and hash, counts, and per-row before and after values. Uploading the same file twice changes nothing the second time. A batch can be undone: each asset returns to its earlier values unless it was changed again since, in which case that asset is skipped and listed. | NEW |
-| DAT-036 | **Manually registered assets and discovery.** A manually registered asset is shown with its origin. When discovery later finds the same identity key, the two records merge: the source wins for discovered fields, the uploaded values stay for managed fields. A manually registered asset the source never confirms is flagged "not seen in source" after the type's reconciliation period, and never enters stale review automatically. | NEW |
+| DAT-036 | **Manually registered assets and discovery.** A manually registered asset is shown with its origin. When discovery later finds the same identity key, the two records merge: the source wins for discovered fields, the uploaded values stay for managed fields. A manually registered asset the source never confirms is flagged "not seen in source" after the type's reconciliation period, and never enters stale review automatically. | NEW Where a manual override exists (SRC-002) it wins over the source for descriptive fields until it is retired (SRC-005). |
 | DAT-037 | **Usability.** Download template, drag and drop, a column-mapping step when names differ slightly, preview with counts first and rows second, and a clear result screen with a link to the audit record and undo. Works with only a keyboard. | NEW |
 | DAT-038 | **Evidence for every bulk upload run.** Every submission is a run, and every run keeps all of its inputs and logs, whatever its outcome: the file exactly as received; its SHA-256 check value; who submitted it, when, and the options chosen; the preview (counts and each create, update, unchanged and rejected row with reasons); the rejected-rows file; a log of each step in order with times (received, options, validated, submitted, preview rebuilt, approved or rejected, applied, undone, refused), each with a level (info, warning, error); the decision with who and why; the before and after values of every change; and the audit events. A submission that is refused (bad header, rejected rows in stop mode, nothing to change) is stored as a run in the state refused with its log. Evidence is never edited or deleted before the audit retention ends (SEC-004). It is readable by the submitter, approvers and auditors, and can be downloaded as one bundle. | NEW (user-directed) |
 | DAT-039 | **The approval flow is part of the workspace** (UX-024): preview, then submit, then a decision by an L5 or tenant administrator who is not the submitter, then applied, then undo. At every step the screen says what happens next and who can do it, and a disabled action says why. | NEW (user-directed) |
@@ -720,6 +948,18 @@ This report is about the tool itself, not about the estate. Until real telemetry
 | ACC-039 | About shows exactly nine tabs in the stated order; selecting each shows its panel and sets `aria-selected`; arrow keys, Home and End move between tabs; every tab has content from the PRD or repository; the Screens tab lists every workspace in the navigation; the Limits tab matches Appendix N; no horizontal scroll at 390 px width. | ABT-001 to ABT-008 |
 | ACC-040 | The FAQ has at least 30 entries, each with source IDs; typing filters live and focus stays in the box; the count is announced; the demo tour visits 8 to 10 real screens, works by keyboard and closes with Escape; the assistant answers a question in each topic with a source and a button to the screen, says plainly that it has no answer to an unrelated question, and makes no network request. | HLP-001 to HLP-008 |
 | ACC-041 | The scorecard heading numbers equal the tiles and the tables; changing the range changes every figure and the export; each of the four sections has a visual, a table view and a CSV; funnels never increase from one step to the next; covered ≤ detected ≤ incidents; implemented ≤ approved ≤ given; the definitions are on the page; the SAMPLE label is visible; no horizontal scroll at 390 px. | USG-001 to USG-012 |
+| ACC-042 | The Why can't I do this? page lists exactly the actions that the permission check gates (22 in this build); for each demo person the Allowed count in the heading equals the number of rows marked Allowed; a person with L1 and no roles sees no row marked Allowed except, at most, Sometimes for withdrawing their own request. | ROL-012, Appendix F, Appendix H |
+| ACC-043 | For every Not allowed row the reason equals the text the permission check returns for that person, and for every row the "who can" list equals the demo people for whom the check passes. No row relies on colour alone. | ACC-014 |
+| ACC-044 | Switching person changes the heading, the roles list and the table without a page reload; the Allowed/Not allowed filter and the switch buttons are operable by keyboard; no horizontal scroll at 390 px. | UX-033 |
+| ACC-045 | Coverage, utilization, uncovered steady spend and wasted commitment equal the sums of the family rows; steady spend uses the minimum, so a single high day never raises it; a recommendation is never larger than the uncovered steady spend; every recommendation shows assumptions, confidence, break-even and risk, and is labelled an estimate; estimates are never added to realized or verified savings; commitments ending within 90 days appear soonest first; expired recommendations cannot be decided. Domain tests cover each branch. | Appendix G: Spiky usage, Short history, Already covered, Over-committed, Expiring renewals, Estimate not realized |
+| ACC-046 | Accepting needs L3 or above; rejecting needs a reason; deferring needs a later date; after accepting, "Create cost-program initiative" is enabled only for L4 or above or a tenant administrator, creates a proposed commitments initiative with no owner and the estimate as target, and links both ways; every decision is in the decision log and the audit log; the AI engineering review list is unchanged; the screen has no page errors and no horizontal scroll at 390 px. | Appendix G: Accept and hand out, Reject without reason, Low role |
+| ACC-047 | The ownership heading, tiles and fix table agree (coverage = owned over total; unowned spend = sum of unowned costs). Filters by tier, team and missing tag change the table and the CSV. Assigning an owner at L4 or above raises coverage, adds an audit entry, and on a tiered system makes the Owner criterion pass on the Tier compliance scorecard; at L3 or below the button is disabled with its reason. An item with no owner is never counted as owned. No horizontal scroll at 390 px. | OWN-001 to OWN-012 |
+| ACC-048 | Changing the range changes every chart, table and export; the last month equals the live figures on Tier compliance, Cost program and Ownership; each chart has its own axis, a table view and keyboard values; every arrow has words; the team table has no individual names and no ranking; every export states SAMPLE; no horizontal scroll at 390 px. | TRD-001 to TRD-010 |
+| ACC-049 | **Executive digest.** Given the scenarios "Digest default off", "Digest content", "Digest scope", "Digest send once a week", "Digest failure" and "Digest tenant isolation" in Appendix G: preview works for every level and writes nothing; the send returns 403 to every non-administrator; each subscriber is mailed exactly once per ISO week; quiet hours do not hold it; a failing provider returns 200 with the failure recorded and the retry sends only the failed ones; another tenant's figures, people and decisions never appear. Covered by apps/api/test/digest.test.ts and packages/notify/test/executive-digest.test.ts. | NEW |
+| ACC-050 | **Board pack.** Given the scenario "Board pack export" in Appendix G: the action opens a new window and downloads one .html file; printing it to PDF gives exactly one A4 landscape page; it contains the answer, six tiles, the three tables and the decisions; it shows SAMPLE DATA, the date and "Prepared from OmniOps AI"; it makes no external request; and it has no horizontal scroll at 390 px width. | NEW |
+| ACC-051 | The People directory shows only work facts; each fact in the drawer names its source and last sync; missing facts read Unknown and sort last; a leaver still on a team is called out in the heading, the table and the drawer; level and roles agree with Admin and the drawer links to it; every table exports a CSV that says SAMPLE; no horizontal scroll at 390 px. | PPL-001 to PPL-014 |
+| ACC-052 | Team data health reads "N problems across M teams" and N and M equal the open findings; each of the ten types is raised for the Appendix G cases and not for their negatives (unknown on-call, empty source, field not provided); proposing a merge changes nothing until approved, approval needs `team.edit` and writes one audit entry; a team lead (below L4) can confirm and correct only their own team, a team over 30 days since confirmation shows overdue, a never-confirmed team shows overdue with no day count; disabled fixes state the reason; the Executive scorecard is unchanged. | TEAM-001 to TEAM-016 |
+| ACC-053 | A manual override survives every sync and is shown tagged with who, when and why; a source that later matches closes the override as confirmed at source; an override past its review date appears in the data health views; observed facts cannot be overridden; the Conflicts screen offers Correct at source only where a write grant exists, shows the exact change first, records queued, sent, confirmed or failed, and never writes without a person's choice; an infrastructure change is never offered. | SRC-001 to SRC-015 |
 
 ## 18. Release approach
 
@@ -772,6 +1012,12 @@ On 7 Dec 2026 the product owner asked that decisions be taken wherever needed an
 | DEC-26 | Tiers and the first standard | Tier 0 to Tier 3 are taken from the existing Criticality values (Critical, High, Medium, Low). The first standard is an **internal** checklist per tier (TIR-002); no external framework in release 1 | Decided 8 Dec 2026 (product owner confirmed; recommendation adopted) | Phase 1 |
 | DEC-27 | What executives need beyond release 1 | Recorded as future items FUT-001 to FUT-013 in section 6B, not in release 1 | Decided 8 Dec 2026 by the product owner | Now |
 | DEC-28 | First external framework | Not decided. SOC 2 and ISO 27001 are the usual first choices; chosen when FUT-013 is scheduled and an auditor or customer asks | Open | Release 2 |
+| DEC-29 | Where team and people facts come from | OmniOps is the reconciled view, not the system of record: the identity provider owns people, directory groups own membership, the service catalog owns ownership, cost centre and structure, PagerDuty owns on-call. When sources disagree the preferred source per field wins (TEAM-012) unless a manual override exists (DEC-30). Work facts only (PPL-002). Team leads confirm monthly (TEAM-014). Duplicate teams are judged by shared members over the union at 80% | Decided (provisional) 8 Dec 2026 | Phase 1 |
+| DEC-30 | Manual overrides versus sync | Every correction a person makes is a manual override that takes preference over sync, for descriptive fields only; the source value stays visible and the override retires itself when the source matches (SRC-002 to SRC-008). Amends DAT-030 and DAT-036 | Decided 8 Dec 2026 by the product owner | Phase 1 |
+| DEC-31 | Correction at source | The Conflicts screen asks whether to correct at the source whenever OmniOps can (write grant), otherwise offers a ticket or pull request, otherwise only keep or accept. Descriptive data only, never infrastructure (SRC-009 to SRC-015). Built in release 1.2 | Decided 8 Dec 2026 by the product owner | Release 1.2 |
+| DEC-32 | Provenance on every fact | Every fact shows its source, last confirmation and any disagreement (SRC-001) | Decided 8 Dec 2026 | Release 1.2 |
+| DEC-33 | Cost recommendations are separate from engineering review | Commitment and other cost advice has its own queue, record and statuses (CMT-008); the AI engineering review screen holds engineering recommendations only | Decided 8 Dec 2026 by the product owner | Phase 1 |
+| DEC-34 | Break-even model for commitments | Cash paid on the commitment compared with on-demand cost for the same usage (CMT-007) | Decided (provisional); product owner to confirm | Phase 1 |
 
 ## 20. Document governance
 
@@ -803,6 +1049,7 @@ On 7 Dec 2026 the product owner asked that decisions be taken wherever needed an
 | 5.0-draft.7 | 7 Dec 2026 | Draft | Everyone is a viewer by default and people come from the organisation's directory (ROL-014, ROL-015); Bulk Uploads workspace with the approval flow (UX-024, DAT-039) and evidence for every run (DAT-038); quiet hours, digests, in-app only (NTF-012); Resend email provider (NTF-011); four-step review before every commit (DOC-010); decisions DEC-20 closed, DEC-21 to DEC-25; ACC-033 to ACC-035 |
 | 5.0-draft.8 | 8 Dec 2026 | Draft | Service tiers, standards, runbooks and the cost-reduction program (TIR-001 to 010, PRG-001 to 008, EXE-001 to 003, UX-025 to 027, ACC-036 to 038); terms glossary (2.1); future releases recorded (FUT-001 to 013); DEC-26 to DEC-28 |
 | 5.0-draft.9 | 8 Dec 2026 | Draft | Support group: About with nine tabs and Help with searchable FAQ, demo tour and help assistant; the OmniOps scorecard on the tool's own results over time (ABT-001 to 008, HLP-001 to 008, USG-001 to 012, UX-028 to 030, ACC-039 to 041) |
+| 5.0-draft.10 | 8 Dec 2026 | Draft | Release 1.1: commitment coverage and cost recommendations (CMT), ownership and tagging (OWN), trends and team views (TRD), People and Teams (PPL, TEAM), weekly executive digest and board pack (DIG, BRD), help pack with guides, glossary, access explainer, feedback (HLP-009 on, GLS). Section 6D plans source of truth, manual overrides and correction at source (SRC); decisions DEC-29 to DEC-34; FUT-014 to FUT-018 |
 
 ## Appendix A — Proposed default schedule profile (JOB-002)
 
@@ -908,6 +1155,9 @@ Y allowed. N denied server-side with a reason. Rule means the customer's own rul
 | Change tenant settings (email delivery, integrations, notification rules) | Admin | Admin | Admin | Admin | Admin | Tenant administrator or super administrator role, at any level (ROL-009) |
 | Give or remove administrator roles; transfer the super administrator role | Super | Super | Super | Super | Super | Tenant super administrator only; audited and emailed (ROL-010, NTF-010) |
 | Auditor read and export of audit and decisions | Role | Role | Role | Role | Role | The Auditor role (ROL-005), read-only |
+| Read People and Teams (directory, teams, team data health) | Y | Y | Y | Y | Y | Viewer by default (ROL-014); work facts only (PPL-002) |
+| Edit or merge a team record; approve a merged record; assign a lead; remove a member; add an on-call link (team.edit) | N | N | N | Y | Y | Or a tenant administrator at any level (TEAM-015); audited |
+| Confirm or correct a team; confirm a problem as intended (team.confirm) | Lead | Lead | Lead | Y | Y | Level L1 to L3: only the team's own lead. Or a tenant administrator (TEAM-015); audited |
 
 ## Appendix G — Test-data catalogue (ACC-025)
 
@@ -949,6 +1199,69 @@ Every scenario has a synthetic data set and an expected result. Acceptance crite
 | Own saving | The owner of a delivered initiative tries to verify it | Refused; an L5 who is not the owner can |
 | Overdue initiative | An initiative past its due date, one verified late, one cancelled | Only the unverified past-due one is overdue; the cancelled one is excluded from the target |
 
+| Spiky usage | Compute at 2,100 a day for 80 days with ten days at 3,400 | Steady spend is 63,000 a month (the minimum), not the 2,244-a-day average |
+| Short history | A family with 10 days of samples | Confidence low; recommendation still shown with that reason, or refused when there are no samples |
+| Already covered | Existing commitments equal to or above steady spend | No recommendation; reason "already covered" |
+| Over-committed | 4,000 committed against 3,000 steady, 2,000 used | Coverage above 100%, flagged over-committed, uncovered zero, 2,000 wasted |
+| Oversized candidate | A 5,000 purchase when 2,000 is uncovered | Sized to 2,000 and marked as cut back |
+| Usage falls | A 3,000 commit at 10% discount, usage falls 20% | Risk high: net monthly result negative |
+| Payment options | 12 months at 30% discount: none, partial and all upfront | Break-even 0, 6.5 and 8.4 months |
+| Expiring renewals | Endings in 12 and 90 days, in 91 days, 7 days ago and an invalid date | Listed: 7 days ago (ended), 12, 90; the others excluded |
+| Estimate not realized | Recommendations estimated at 450 a month and realized savings of 12,000 | Shown side by side; no total |
+| Accept and hand out | L5 accepts a proposal then creates the initiative | Recommendation handed out; one initiative, proposed, unowned, target equal to the estimate; two log entries and audit entries |
+| Reject without reason | Reject with an empty or blank reason | Refused with a message; status unchanged |
+| Low role | An L3 accepts; then tries to create the initiative | Accept works; the initiative button is disabled with the reason |
+| Expired | Decide a recommendation after its expiry date | Refused as expired |
+| Digest default off | A tenant of six people, none of whom has touched notification preferences; a tenant administrator sends | Nobody is mailed; the response says sent 0 |
+| Digest content | Scorecard figures for spend, saving, tiers and one overdue initiative; one person with a pending approval | Six items, each with a link; the figures match the scorecard; the pending approval appears only for the person who may decide it |
+| Digest missing figures | A tenant with no spend, saving or tier figures reported | Each says it has not been reported; no zero or pass is shown (PRN-002) |
+| Digest scope | A stale request started by an L3; an upload submitted by a tenant administrator; viewers at L1, L3, L4 (administrator) and L5 | Only L5s who did not start it see the request; the administrator never sees their own upload; L1 sees no changes; nobody sees another tenant's items |
+| Digest send once a week | Three subscribers; send twice on Monday of week 50; send again on Monday of week 51 | First send mails three; second mails none and says already sent; week 51 mails three again |
+| Digest weekday | A subscriber who chose Friday, a send on Monday; then an administrator sends to everyone | Skipped as not their day; mailed by the send to everyone, once |
+| Digest ignores quiet hours | A subscriber whose quiet hours cover the whole day and who chose the daily digest | The digest is sent at once |
+| Digest administrator only | Send called by an L1, L2, L3, an auditor and an agent administrator | 403 for each, nothing mailed |
+| Digest failure | The email provider is down during a send, then recovers | The send answers 200; every digest is recorded as failed with the error; the next send mails each once and no one twice |
+| Digest tenant isolation | Two tenants each with subscribers and their own figures; each administrator sends | Each tenant's people get only their own figures; neither send touches the other tenant |
+| Digest year boundary | Sends on 28 December 2026, 3 January 2027 and 4 January 2027 | The first two are ISO week 2026-W53 (one digest between them); the third is 2027-W01 |
+| Board pack export | Open the Executive scorecard as an L5 and choose Export board pack, in a browser that allows pop-ups and in one that blocks them | A new window shows the pack and a file is downloaded; with pop-ups blocked only the file is downloaded and the message says so |
+| Board pack one page | Print the pack to PDF in A4 landscape with nine decisions pending | One page; five decisions are listed and the line says four more are in OmniOps |
+| Board pack offline | Open the saved .html with the network disabled | It renders identically; no request is made |
+| Board pack narrow screen | Open the pack and the scorecard at 390 px width | One column, no horizontal scroll |
+| Access, viewer | Sign in as Aisha Khan (L1, no roles) and open Why can't I do this? | Heading says 0 allowed; every gated action is Not allowed with the "Needs L3 or above. You are L1." style reason, except withdraw, which reads Sometimes |
+| Access, switch | Open the page as Elena Rossi (L5), then switch to Dara Mensah (L4, tenant administrator) from the page buttons | Heading and rows change; "Approve a stale request" changes from Allowed to Sometimes with the note "Only requests that an L5 started" |
+| Access, own request | Open the page as an L5 | "Approve a stale request" is Allowed; the rule line states that nobody decides their own request |
+| Access, administrator roles | Open the page as Dara (tenant administrator) and as Elena (super administrator) | "Give or remove a role" is Sometimes for Dara (working roles only) and Allowed for Elena |
+| Glossary search | Type "rto", then "zzzq", then Clear | First shows the RTO entry (and any entry that mentions it); second shows the empty state and count 0; Clear restores all terms; focus never leaves the box |
+| Glossary link | Press the "Where it appears" button on the Watermark entry | The Agent Operations Center opens with focus on its heading |
+| Guide by role | Sign in as Dara, open Help; choose Executive; press step 1 | Administrator is preselected first; Executive guide shows five steps; the Executive scorecard opens |
+| Feedback happy path | On the Tier compliance screen press the top-bar feedback button, choose Suggest a change, write a note, send | Screen field reads "Tier compliance"; toast shown; note appears in Help; audit has one new event |
+| Feedback empty | Open the dialog and send with no text | The dialog stays open, the field shows an error and takes focus |
+| Phone width | Open Help, Glossary and Why can't I do this? at 390 px | No horizontal page scroll; the table shows as cards |
+| Unowned mix | 10 assets: 6 with an owner, 2 blank, 1 "Unassigned", 1 dash | Coverage 60.0%; the three placeholder values count as no owner |
+| Empty register | No assets | Heading says ownership cannot be measured; no 0% shown |
+| Orphaned Tier 0 | A Tier 0 system with no owner | Counted as orphaned; fails owner criterion; assigning an owner as L4 flips it to pass and logs one audit entry |
+| Tag gaps | Assets missing only cost centre, missing team and cost centre, and untiered | Tag coverage excludes all three; missing-by-tag counts are 2 for cost centre, 1 for team, 1 for tier |
+| L3 tries to assign | Signed in as L3 | Button disabled with the L4-or-above reason; no change, no audit entry |
+| Zero base | Previous month 0, this month 3 | Absolute change 3, percentage null, direction up; words use the amount, not a percentage |
+| Within tolerance | Compliance 50.0% then 50.3% with tolerance 0.5 | Shown as within normal movement, not as a trend |
+| Better is lower | Overdue initiatives 1 then 3 | Up 2, worse; verified saving 1 then 3 is up, better |
+| Range switch | Choose 3, 6, 12 months | Charts, table and CSV show exactly that many months and end on the same live value |
+| No ranking | Open the team table | Alphabetical; no person named; statement that it is not a leaderboard |
+| Team without lead | A team with lead null | One team-without-lead finding; Assign lead offers active members only |
+| One member | A team with one member | One single-member finding; confirming as intended removes it from the open count and logs who and why |
+| Leaver on a team | Member with status Left, and a lead with status Left | One member-left finding for each; removing the lead warns the team will have no lead |
+| Unknown member | A member id not in the directory | A member-not-in-directory finding, not member-left |
+| Duplicate teams | Teams with 5 shared members of 5, and 4 of 6 | The first pair is flagged once (100%); the second (67%) is not; a 3-member team inside a 30-member team is not |
+| Over-counted person | One person on 3 teams, and one on 2 | Only the first is flagged, once, naming the 3 teams |
+| On-call unknown | Team A: all systems on-call unknown. Team B: one system known without, none with. Team C: one with, one without | Only team B is flagged |
+| No systems | A team with no systems | team-without-systems finding; a team with systems is never flagged for it |
+| Missing in a source | Team in the directory and GitHub, absent from the service catalog; a fourth source returning no teams | Missing from the service catalog only; the empty source is not named |
+| Disagreement | Lead differs in two sources; members the same set in a different order; one source omits cost centre | Lead disagreement only; no members finding; no cost-centre finding |
+| Propose then approve | Analytics record has no lead; the directory says Raj, GitHub says Mei | Proposal lists three values, chooses Raj, changes the lead only; nothing changes until an L4 or above approves; one audit entry; as L3 the approval is refused with the reason |
+| Nothing to merge | Sources agree with the record | The dialog says there is nothing to merge; approving applies nothing |
+| Confirmation boundary | Last confirmed 18, 30, 37 days ago; never; "last week" | Not due; due not overdue; overdue by 7; due and overdue with no day count (twice) |
+| Lead confirms own team | Sign in as the lead of Platform (L3) | Can confirm and correct Platform; Payments buttons are disabled with the reason; the correction is audited and applies the cost centre |
+| Heading matches | 21 open findings over 8 teams | Heading reads "21 problems across 8 teams"; fixing one lowers the numbers and adds an audit entry |
 ---
 
 ## Appendix H — Role and permission model in full (ROL-012, ROL-013, DEC-20)
@@ -992,6 +1305,8 @@ Email is the default channel. A person who qualifies for several reasons for one
 | Tenant settings, email delivery, role grants, role removals or a super administrator transfer change | Every tenant administrator and the super administrator | Tenant settings changed | No |
 | Quiet hours, daily digest or in-app only (personal choice) | Asset-change email only is held and sent as one digest, or kept in the app. Approval and tenant-settings email is never held (NTF-012) | Asset changed | Yes, by the recipient |
 | An email fails to send | Recorded as failed with the error; shown to tenant administrators; retried | (Delivery record) | No |
+| The weekly executive digest is sent (a schedule or a tenant administrator, DIG-004) | Every member of the tenant who turned the digest on, has an email address and whose chosen weekday it is. One email per person per ISO week; decisions and changes are limited to what that person may decide or see | Executive digest | Yes, off by default; the recipient turns it on. Quiet hours and the daily digest do not hold it |
+| A weekly executive digest fails to send | Recorded as failed with the error against that person and week; shown to tenant administrators; retried by the next send, which mails only the failed ones. The send action itself never fails | (Delivery record) | No |
 
 Message content (NTF-007): subject starts with the topic; body says what happened, who did it, when, on which item, the reason or detail, and links to the record. Delivery goes through the tenant's provider (NTF-011): SMTP, a cloud email service, a webhook relay, or the test outbox. Credentials are vault references only.
 
@@ -1131,10 +1446,10 @@ Facts about what exists, so this document needs no other to say where the work s
 
 | Area | State |
 |---|---|
-| Prototype | Single-file clickable prototype with sample data in memory: 26 workspaces including MCP repository, Bulk Uploads, Executive Scorecard, Cost Program, Tier Compliance, About, Help and How OmniOps is doing (sample), people and roles, email delivery settings. Non-production |
+| Prototype | Single-file clickable prototype with sample data in memory: 34 workspaces including MCP repository, Bulk Uploads, Executive Scorecard, Cost Program, Tier Compliance, About, Help and How OmniOps is doing (sample), people and roles, email delivery settings. Non-production |
 | Core logic | Tested packages: domain (authorization, stale governance, approvals, savings, service tiers and standards, cost-reduction initiatives), catalog (types, schema changes, frequency guidance, freshness, bulk upload planning), collector (incremental runs, retries, rate limits, leases, failure tracking), notify (who is emailed, delivery, per-tenant email settings, quiet hours and digests), mcp (entries, lifecycle, agent tool rules) |
 | API | Development API: types and schema changes, runs, stale governance, audit, notifications with personal quiet hours, digests and in-app only, tenant roles and email settings, MCP repository, bulk upload (template, preview, submit, approve, reject, undo, evidence; CSV and .xlsx), default viewer access for people vouched for by an identity source. Development-only login by header; production uses single sign-on |
-| Tests | About 165 automated tests; every line covered and about 98% of branches; run on every push |
+| Tests | About 230 automated tests; every line covered and about 98% of branches; run on every push |
 | Data | SQLite for development. The PostgreSQL schema with row-level security is written and applied in the build pipeline; the API does not use it yet. Collected records and watermarks are held in memory |
 | Not built | Web application beyond the prototype; real connectors; the single sign-on and directory sync itself (the hook for it exists); SMTP and Amazon SES sending (Resend, webhook relay and test outbox work); a scheduled daily digest run (the digest operation exists); collected records and watermarks in the database (held in memory); the API's use of PostgreSQL (SQLite today); reading .xlsx in the prototype (the API reads it) |
 | Technology | TypeScript on Node for packages and API (DEC-21) |

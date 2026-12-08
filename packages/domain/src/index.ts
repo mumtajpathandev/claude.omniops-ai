@@ -6,3 +6,6 @@ export * from './approvals.ts';
 export * from './savings.ts';
 export * from './tiers.ts';
 export * from './program.ts';
+export * from './ownership.ts';
+export * from './commitments.ts';
+export * from './teams.ts';

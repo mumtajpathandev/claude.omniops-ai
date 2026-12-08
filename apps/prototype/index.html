@@ -413,6 +413,47 @@ table.dtable .frow input{height:30px;width:100%;min-width:76px;font-size:13px;pa
 .tour h2{margin:10px 0 4px;font-size:16px}.tour p{margin:0 0 12px}
 @media (max-width:700px){.tour{left:12px;right:12px;bottom:12px;width:auto}.usg-row{grid-template-columns:48px minmax(0,1fr) 96px}.usg-row .val .muted{display:none}}
 
+/* ===== HELP PACK (pages6.js): start guides, news, feedback, glossary, access ===== */
+.hlp6-steps{list-style:none;margin:6px 0 0;padding:0;display:grid}
+.hlp6-steps li{display:flex;gap:12px;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.hlp6-steps li:last-child{border-bottom:0}.hlp6-steps li>div{min-width:0}
+.hlp6-news,.hlp6-fb{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.hlp6-news li,.hlp6-fb li{border-bottom:1px solid var(--line);padding-bottom:12px}.hlp6-news li:last-child,.hlp6-fb li:last-child{border-bottom:0}
+.hlp6-news .hd,.hlp6-fb .hd{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}
+.hlp6-news p,.hlp6-fb p{margin:4px 0 8px;color:var(--ink2);max-width:70ch;overflow-wrap:anywhere}
+.gls6{margin:0;display:grid}.gls6-i{padding:12px 0;border-bottom:1px solid var(--line)}
+.gls6-i dt{font-weight:650}.gls6-i dd{margin:3px 0 0;color:var(--ink2);max-width:72ch}
+@media (max-width:700px){.fbbtn{display:none}.hlp6-steps li{flex-direction:column;align-items:flex-start}}
+/* ===== END HELP PACK ===== */
+/* ===== commitment coverage (pages7.js) ===== */
+.cmt7-link{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 16px}.cmt7-link .callout{flex:1 1 320px;margin:0}
+/* ===== end commitment coverage ===== */
+
+/* ===== release 1.1 (pages8): ownership and trends BEGIN ===== */
+.own8-miss{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12.5px;font-weight:550;background:var(--crit-bg);color:var(--crit-t);margin:1px 2px 1px 0;white-space:nowrap}
+.own8-f select{margin-left:4px}
+.own8-defs{margin:0;padding-left:20px;display:grid;gap:8px}
+.trd8-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px}
+.trd8-card{min-width:0}
+.trd8-chg{font-weight:550}.trd8-chg.good{color:var(--good-t)}.trd8-chg.bad{color:var(--crit-t)}.trd8-chg.flat{color:var(--ink2)}
+/* ===== release 1.1 (pages8): ownership and trends END ===== */
+/* ===== release 1.1 (pages9): weekly executive digest and board pack ===== */
+.dig9-sec{padding:10px 0;border-top:1px solid var(--line)}
+.dig9-sec h3{margin:0 0 4px;font-size:14px}
+.dig9-sec p{margin:0 0 8px;color:var(--ink2);overflow-wrap:anywhere}
+.dig9 .li select{max-width:55%}
+/* ===== release 1.1 (pages9) END ===== */
+
+/* ===== release 1.1 (pages10): people and teams BEGIN ===== */
+.ppl10-src{display:block;color:var(--ink2);font-size:12.5px;margin-top:2px;overflow-wrap:anywhere}
+.tm10-ind{padding-left:calc(var(--d,0) * 22px)}
+.tm10-ind .rowlink{font-weight:600}
+.dlg .tw,.drawer .tw{max-width:100%}
+/* ===== release 1.1 (pages10) END ===== */
+
+/* Wide data tables scroll inside their panel instead of the page */
+.dt{max-width:100%;overflow-x:auto;position:relative}
+
 </style>
 </head>
 <body>
@@ -1132,6 +1173,10 @@ function can(action,ctx={}){
       if(r<5)return no(`Confirming a verified saving needs an L5. You are ${u.role}.`);
       if(ctx.i&&ctx.i.ownerId===u.id)return no('You own this initiative, so someone else must confirm its saving.');
       return ok();
+    case 'team.edit':return r>=4||hasR(u,'tenant-admin')?ok():no(`Changing a team record needs L4 or above, or a tenant administrator. You are ${u.role}.`);
+    case 'team.confirm':
+      if(ctx.t&&ctx.t.leadId===u.id)return ok();
+      return r>=4||hasR(u,'tenant-admin')?ok():no(`Only the team's lead, or someone at L4 or above, or a tenant administrator, can confirm or correct this team. You are ${u.role}.`);
     default:return ok();
   }
 }
@@ -1691,7 +1736,7 @@ pages.finops=()=>{
   const apps=STALE.filter(c=>c.state==='APPROVED_STALE');
   const seg=['actual','amortized','blended','list'].map(k=>`<button data-act="basis" data-id="${k}" aria-pressed="${S.basis===k}">${k[0].toUpperCase()+k.slice(1)}</button>`).join('');
   return head({crumb:'Intelligence / FinOps and cost',answer:`Spend is ${usdK(tot)} over the last 30 days, ${Math.abs(v).toFixed(1)}% ${v<=0?'under':'over'} budget. The forecast for the next 30 days is ${usdK(fc)}.`,sub:`Cost basis: ${S.basis}. Potential savings are estimates; realized savings are verified in billing. They are shown apart so one is never mistaken for the other.`,actions:`<div class="seg" role="group" aria-label="Cost basis">${seg}</div>${exportBtn('ledger','Export ledger')}`})
-  +scopeBar()+ledger([{l:'Spend, last 30 days',viz:meter([{p:tot/Math.max(tot,bud)*100,c:'#257de0'}],'Spend against budget marker',bud/Math.max(tot,bud)*100),v:usdK(tot),n:`${S.basis[0].toUpperCase()+S.basis.slice(1)} cost`,trust:trust({fresh:'Billing through Dec 2',cov:98})},{l:'Forecast, next 30 days',viz:meter([{p:fc/Math.max(fc,bud)*100,c:'#6aabf1'}],'Forecast against budget marker',bud/Math.max(fc,bud)*100),v:usdK(fc),n:'Modelled estimate',trust:trust({fresh:'Modelled today',cov:96})},{l:'Potential savings',viz:savingsBar(f,{h:1}),v:`${usdK(potential())}<span class="muted" style="font-size:15px;font-weight:500">/mo</span>`,n:`Estimate · ${apps.length} L5-approved assets`,go:'stale'},{l:'Realized savings',viz:savingsBar(f,{h:1}),v:`${usdK(REALIZED.monthly)}<span class="muted" style="font-size:15px;font-weight:500">/mo</span>`,n:'Verified in billing, imported'}])
+  +scopeBar()+`<div class="cmt7-link">${callout('plain','<b>Commitment coverage.</b> See how much steady spend reserved and committed pricing covers, and what to consider buying. Advice only.')}${btn('Commitment coverage',{act:'go',attrs:'data-go="commit"',sm:1,icon:'ext'})}</div>`+ledger([{l:'Spend, last 30 days',viz:meter([{p:tot/Math.max(tot,bud)*100,c:'#257de0'}],'Spend against budget marker',bud/Math.max(tot,bud)*100),v:usdK(tot),n:`${S.basis[0].toUpperCase()+S.basis.slice(1)} cost`,trust:trust({fresh:'Billing through Dec 2',cov:98})},{l:'Forecast, next 30 days',viz:meter([{p:fc/Math.max(fc,bud)*100,c:'#6aabf1'}],'Forecast against budget marker',bud/Math.max(fc,bud)*100),v:usdK(fc),n:'Modelled estimate',trust:trust({fresh:'Modelled today',cov:96})},{l:'Potential savings',viz:savingsBar(f,{h:1}),v:`${usdK(potential())}<span class="muted" style="font-size:15px;font-weight:500">/mo</span>`,n:`Estimate · ${apps.length} L5-approved assets`,go:'stale'},{l:'Realized savings',viz:savingsBar(f,{h:1}),v:`${usdK(REALIZED.monthly)}<span class="muted" style="font-size:15px;font-weight:500">/mo</span>`,n:'Verified in billing, imported'}])
   +`<div class="cols even"><section class="panel"><div class="ph"><div><h3>Spend and forecast</h3><p class="q">Daily spend. The dashed line is a forecast.</p></div><div class="acts">${tableBtn('fin-trend')}</div></div>${chart({key:'fin-trend',type:'line',title:'Daily spend and forecast',labels:[...dayLabels(30),...futureLabels(14)],series:[{name:'Daily spend',values:[...act30,...fwd],color:'#257de0',dashFrom:29}],legend:[{name:'Actual',color:'#257de0'},{name:'Forecast',color:'#257de0',dashed:true}],fmt:usdK,yw:58,h:230,summary:`Spend averages ${usdK(act30.reduce((a,b)=>a+b,0)/30)} a day and is forecast to reach ${usdK(fwd[13])} a day.`})}</section>
   <section class="panel"><div class="ph"><div><h3>Budget and actual by business unit</h3><p class="q">Select a bar to filter the table below.</p></div><div class="acts">${tableBtn('fin-bu')}</div></div>${chart({key:'fin-bu',type:'vbar',title:'Budget and actual',labels:rows.map(b=>b.slice(0,8)),keys:rows,drill:'bu',series:[{name:'Actual',values:rows.map(b=>Math.round(SPEND[b]*f)),color:'#257de0'},{name:'Budget',values:rows.map(b=>Math.round(BUDGET[b]*f)),color:'#a6b5c4'}],fmt:usdK,yw:56,h:230,summary:`${rows.filter(b=>SPEND[b]>BUDGET[b]).length} of ${rows.length} business units are over budget.`})}</section></div>
   <section class="panel" style="margin-top:20px"><div class="ph"><div><h3>Potential and realized savings</h3><p class="q">Two different measures drawn against total cost. They are never added together.</p></div></div>${savingsCard(f)}<div style="height:24px"></div><div class="cols even" style="gap:28px"><div><div>${pill('info','Estimate')}</div><p class="sm muted" style="margin:6px 0 10px">Monthly run-rate of assets an L5 approved as stale. Not cash saved. Protected assets are excluded (${usd(protectedCost())}/mo).</p><div class="list">${apps.map(c=>`<button class="li" data-act="go" data-go="stale" data-sel="${c.id}"><div><b>${esc(c.name)}</b><div class="muted sm">${esc(c.bu)} · ${esc(c.savings.conf)} confidence</div></div><b>${usd(c.savings.monthly)}</b></button>`).join('')}</div></div>
@@ -1815,7 +1860,7 @@ pages.admin=()=>{
     body=`<p class="sm muted" style="margin-top:0">Roles come from your identity provider groups. Pull request, merge and deployment approvals follow your repository and CI/CD rules instead, not these tiers.</p>`+tbl({label:'Role permissions',cards:false,cols:[{h:'What the role can do'},...['L1','L2','L3','L4','L5'].map(h=>({h}))],rows:M.map(m=>({cells:[esc(m[0]),...[1,2,3,4,5].map(r=>r>=m[1]?TICK:DASH)]}))})+callout('warn','L3 and L4 currently have the same permissions, and L1 and L2 differ only in what they can see. Define a real difference or merge the tiers (decision DEC-02).')+callout('plain','An L5 who starts a stale request cannot approve it. A different L5 must. If a tenant has fewer than two eligible L5 approvers, L5-initiated requests are blocked.')}
   if(tab==='schedules')body=tbl({label:'Discovery schedules',cols:[{h:'Agent'},{h:'Cadence'},{h:'If a run fails'},{h:'Blackout windows'},{h:''}],rows:AGENTS.map(a=>({cells:[esc(a.name),esc(a.sched),esc(retryText(a)),'Sat 22:00 to Sun 02:00 (maintenance)',btn('Edit',{act:'sched-edit',id:a.id,sm:1,kind:'ghost'})]}))});
   if(tab==='rules')body=`<p class="sm muted" style="margin-top:0">Assets matching a protection rule are skipped by stale scans.</p><div class="list"><div class="li"><div><b>Tag: dr-standby</b><div class="muted sm">Disaster-recovery standbys</div></div>${pill('good','Active')}</div><div class="li"><div><b>Tag: legal-hold</b><div class="muted sm">Retention required by Legal</div></div>${pill('good','Active')}</div><div class="li"><div><b>Environment: Production, criticality Critical</b><div class="muted sm">Needs L5 sign-off before any stale request</div></div>${pill('good','Active')}</div></div><div style="margin-top:14px">${btn('Add a rule',{act:'admin-edit',icon:'plus',sm:1,dis:!adm.ok,why:adm.reason})}</div>${reasonLines([['Add a rule',adm]])}`;
-  if(tab==='notify')body=`<p class="sm muted" style="margin-top:0">Your preferences. Recipients only see what they are allowed to see, and links are checked again when opened.</p><div class="list">${[['inapp','In-app notifications'],['email','Email digest'],['quiet','Quiet hours, 22:00 to 06:00 (reports and digests only)']].map(([k,l])=>`<label class="li" style="cursor:pointer"><span>${l}</span><input type="checkbox" data-input="pref" data-id="${k}" ${PREFS[k]?'checked':''} style="width:18px;height:18px;accent-color:#14171a"></label>`).join('')}</div>`;
+  if(tab==='notify')body=`<p class="sm muted" style="margin-top:0">Your preferences. Recipients only see what they are allowed to see, and links are checked again when opened.</p><div class="list">${[['inapp','In-app notifications'],['email','Email digest'],['quiet','Quiet hours, 22:00 to 06:00 (reports and digests only)']].map(([k,l])=>`<label class="li" style="cursor:pointer"><span>${l}</span><input type="checkbox" data-input="pref" data-id="${k}" ${PREFS[k]?'checked':''} style="width:18px;height:18px;accent-color:#14171a"></label>`).join('')}</div>${DIG9.prefs()}`;
   if(tab==='autonomy')body=`<p class="sm muted" style="margin-top:0">These limits are built into the product. They cannot be turned on by any setting.</p><div class="list">${[['Delete assets'],['Change live infrastructure'],['Resize or scale resources'],['Apply live policy or configuration'],['Merge code'],['Deploy'],['Execute a rollback']].map(x=>`<div class="li"><span>${x[0]}</span>${pill('crit','Never allowed')}</div>`).join('')}<div class="li"><span>Create a code-only pull request</span>${pill('warn','Only after a person approves the exact change')}</div><div class="li"><span>Read connected systems</span>${pill('good','Allowed, read-only')}</div></div>`;
   if(tab==='retention')body=tbl({label:'Retention',cols:[{h:'Data'},{h:'Kept for'},{h:'Who can change it'}],rows:[['Audit events','400 days','Administrators, never shortened by ordinary users'],['Evidence excerpts','180 days','Administrators'],['Agent run logs','90 days','Administrators'],['Model prompts and outputs','30 days','Administrators'],['Raw telemetry','14 days','Administrators']].map(r=>({cells:r.map(esc)}))});
   return head({crumb:'Platform / Admin control center',answer:'Roles, schedules and limits for this workspace.',sub:`You are viewing as ${me().name} (${me().role}). ${adm.ok?'You can change tenant settings.':'Settings are read-only for your role.'}`})+`<div class="tabs" role="tablist" aria-label="Admin">${tabs}</div><section class="panel">${body}</section>`;
@@ -1840,7 +1885,7 @@ pages.activity=()=>{
   const chips=[['all','All'],['me','Needs me'],['run','Agent runs'],['finding','Findings'],['digest','Digests']].map(([k,l])=>`<button class="chip" data-act="feedf" data-id="${k}" aria-pressed="${F===k}">${l}</button>`).join('');
   return head({crumb:'Command / Activity and notifications',answer:`${mine().length} ${plural(mine().length,'item needs','items need')} you. Everything else is for information.`,sub:'Agent runs, findings, approvals and digests in one place. Each item opens a record you are allowed to see.'})
   +`<div class="cols" style="margin-top:22px"><section class="panel"><div class="pacts" style="margin-bottom:12px">${chips}</div>${list.length?`<div class="list">${list.map(n=>`<button class="li" data-act="go" data-go="${n.go}" ${n.sel?`data-sel="${esc(n.sel)}"`:''}><div><b>${esc(n.title)}</b>${n.body?`<div class="muted sm">${esc(n.body)}</div>`:''}<div class="muted sm">${esc(n.t)}</div></div>${ico('chev',16)}</button>`).join('')}</div>`:`<div class="empty"><b>Nothing here</b>New items of this kind will appear here.</div>`}</section>
-  <section class="panel"><div class="ph"><div><h3>Delivery preferences</h3></div></div><div class="list">${[['inapp','In-app notifications'],['email','Email digest'],['quiet','Quiet hours, 22:00 to 06:00']].map(([k,l])=>`<label class="li" style="cursor:pointer"><span>${l}</span><input type="checkbox" data-input="pref" data-id="${k}" ${PREFS[k]?'checked':''} style="width:18px;height:18px;accent-color:#14171a"></label>`).join('')}</div><p class="sm muted">Items are checked against your permissions when sent and again when opened. Duplicate alerts are merged.</p></section></div>`;
+  <section class="panel"><div class="ph"><div><h3>Delivery preferences</h3></div></div><div class="list">${[['inapp','In-app notifications'],['email','Email digest'],['quiet','Quiet hours, 22:00 to 06:00']].map(([k,l])=>`<label class="li" style="cursor:pointer"><span>${l}</span><input type="checkbox" data-input="pref" data-id="${k}" ${PREFS[k]?'checked':''} style="width:18px;height:18px;accent-color:#14171a"></label>`).join('')}</div>${DIG9.prefs()}<p class="sm muted">Items are checked against your permissions when sent and again when opened. Duplicate alerts are merged.</p></section></div>`;
 };
 
 
@@ -2419,7 +2464,7 @@ pages.cxo=()=>{
   const rb01=cov[0].inDate+cov[1].inDate,rbn=cov[0].systems+cov[1].systems;
   const worst=SYSTEMS.filter(s=>s.tier<=1&&verdict(s)!=='meets').sort((a,b)=>a.tier-b.tier||evaluate(b).filter(c=>c.status==='fail').length-evaluate(a).filter(c=>c.status==='fail').length).slice(0,6);
   const dlg=can('program.delegate');
-  return head({crumb:'Command / Executive scorecard',answer:`Spend is ${Math.abs(bu).toFixed(1)}% ${bu<=0?'under':'over'} budget, ${usdK(r.verified)} a month is verified as saved, and ${t0.meeting} of ${t0.systems} Tier 0 systems meet their standard.`,sub:'The few numbers that say whether money is well spent and the right systems are safe. Select any figure to see what is behind it, and hand work out from here.',actions:btn('Export CSV',{act:'cxo-export',icon:'download'})})
+  return head({crumb:'Command / Executive scorecard',answer:`Spend is ${Math.abs(bu).toFixed(1)}% ${bu<=0?'under':'over'} budget, ${usdK(r.verified)} a month is verified as saved, and ${t0.meeting} of ${t0.systems} Tier 0 systems meet their standard.`,sub:'The few numbers that say whether money is well spent and the right systems are safe. Select any figure to see what is behind it, and hand work out from here.',actions:btn('Export CSV',{act:'cxo-export',icon:'download'})+btn('Export board pack',{act:'brd9-export',icon:'download'})})
   +ledger([
    {l:'Spend against budget',v:usdK(SPEND_TOTAL),n:`${bu<=0?'Under':'Over'} budget by ${Math.abs(bu).toFixed(1)}%`,viz:meter([{p:SPEND_TOTAL/Math.max(SPEND_TOTAL,BUDGET_TOTAL)*100,c:'#257de0'}],'Spend against budget',BUDGET_TOTAL/Math.max(SPEND_TOTAL,BUDGET_TOTAL)*100),go:'finops'},
    {l:'Verified saving a month',v:usdK(r.verified),n:`Target ${usdK(r.target)}`,viz:meter([{p:r.target?r.verified/r.target*100:0,c:'#1f8a4c'}],'Verified against target'),go:'programs'},
@@ -2905,15 +2950,1212 @@ document.addEventListener('keydown',e=>{
  }
 });
 
+/* ===== pages6.js ===== */
+/* Help pack (PRD fragment docs/prd/_fragment-help-pack.md: HLP-009.., GLS-001.., ACC-042..044, UX-031..034).
+   Start-here guides, What's new and Feedback are added to the Help screen by wrapping pages.help (pages5.js stays untouched).
+   Glossary and "Why can't I do this?" are new Support screens. All content is SAMPLE and runs in the browser only. */
+const HLP6={guide:null,gls:{q:'',cat:'all'},acs:{f:'all'}};
+D.feedback=D.feedback||[];
+const HLP6go=(page,label,sm=1)=>btn(label||('Open '+(TITLES[page]?TITLES[page].l:page)),{act:'go',attrs:`data-go="${page}"`,sm,icon:'ext'});
+
+/* ============================ Start here guides (HLP-009 to HLP-012) ============================ */
+const HLP6_GUIDES=[
+ {id:'exec',label:'Executive',who:'You want the answer: is money well spent and are the right systems safe?',steps:[
+  ['Read the scorecard sentence','The Executive scorecard opens on one sentence with spend, verified savings and Tier 0 readiness. Every tile opens its detail.','cxo'],
+  ['Check spend against budget','FinOps shows spend by team and keeps estimated savings apart from savings confirmed in billing.','finops'],
+  ['See which systems meet their standard','Tier compliance shows how many Tier 0 to 3 systems pass their checklist. Unknown counts as not passing.','tiers'],
+  ['Follow the cost-saving work','The Cost program lists each initiative, its owner, due date and whether billing has confirmed the saving.','programs'],
+  ['Ask how the tool itself is doing','How OmniOps is doing reports incidents covered and recommendations carried through over 30, 90 or 365 days.','usage']]},
+ {id:'lead',label:'Team lead / system owner',who:'You own systems and want to know what needs fixing and what is waiting on you.',steps:[
+  ['Find your systems','Asset inventory lists everything found, with owner, cost and how complete the evidence is. Search for your team name.','inventory'],
+  ['Fix tier gaps','Tier compliance shows which checks your systems fail and who is fixing each gap. A missing proof reads Unknown.','tiers'],
+  ['Review assets that look unused','Stale assets proposes unused assets. L3 and above can start a request or mark an asset Not stale / Protect. Nothing is deleted.','stale'],
+  ['Work on your initiatives','Cost program shows work handed to you. Mark it delivered with evidence so an approver can verify the saving.','programs'],
+  ['See what you are waiting on','Progress shows how long your requests have waited and who is deciding them.','progress']]},
+ {id:'appr',label:'Approver (L5 / tenant admin)',who:'You decide requests. You can never decide your own.',steps:[
+  ['Open your decision inbox','Approval Centre lists every decision that needs you, with the exact scope, evidence and time left.','approvals'],
+  ['Decide stale requests','Stale assets shows the evidence snapshot behind each request. Approving records a label only.','stale'],
+  ['Confirm verified savings','In Cost program, an L5 who does not own the initiative confirms the saving against billing.','programs'],
+  ['Approve bulk uploads','Bulk uploads shows the preview and checks. Someone else must have submitted the upload.','imports'],
+  ['Check why a button is disabled','Why can’t I do this? shows each action with the exact rule that allows or blocks it.','access']]},
+ {id:'admin',label:'Administrator',who:'You manage people, sources and the tools agents may use.',steps:[
+  ['Give and review roles','Admin control center holds people and roles. Only the super administrator gives administrator roles.','admin'],
+  ['Keep sources healthy','Integrations shows which sources are late, partial or paused, with next steps. Renew expired tokens here.','integrations'],
+  ['Watch the agents','Agent Operations Center shows runs, schedules and retries. Pausing or rerunning needs the agent operations role.','agents'],
+  ['Review tool servers','MCP repository lists the servers agents may call. A different administrator must review each one.','mcp'],
+  ['Check platform load','Platform operations shows load, queues and freshness so you can act before users notice.','platform']]}
+];
+function HLP6guideId(){
+ if(HLP6.guide&&HLP6_GUIDES.some(g=>g.id===HLP6.guide))return HLP6.guide;
+ const u=me();return hasR(u,'tenant-admin')&&RANK[u.role]<5?'admin':RANK[u.role]>=5?'appr':'lead';
+}
+function HLP6startHtml(){
+ const gid=HLP6guideId(),g=HLP6_GUIDES.find(x=>x.id===gid),sug=!HLP6.guide;
+ return `<section class="panel" style="margin-top:22px" aria-labelledby="hlp6-sh"><div class="ph"><div><h3 id="hlp6-sh">Start here: pick your role</h3><p class="q">Five steps for each role, each opening the real screen with sample data.${sug?` Suggested for ${esc(me().name)} (${esc(me().role)}).`:''}</p></div></div>
+ <div class="seg" role="group" aria-label="Choose a role guide" style="flex-wrap:wrap">${HLP6_GUIDES.map(x=>`<button data-act="hlp6-guide" data-id="${x.id}" aria-pressed="${x.id===gid}">${esc(x.label)}</button>`).join('')}</div>
+ <p class="sm muted" style="margin:12px 0 4px">${esc(g.who)}</p>
+ <ol class="hlp6-steps" aria-label="${esc(g.label)} guide, 5 steps">${g.steps.map((s,i)=>`<li><div><b>${i+1}. ${esc(s[0])}</b><div class="sm muted">${esc(s[1])}</div></div>${HLP6go(s[2],'Open '+TITLES[s[2]].l)}</li>`).join('')}</ol></section>`;
+}
+
+/* ============================ What's new (HLP-013) ============================ */
+const HLP6_NEWS=[
+ ['5.0-draft.10','8 Dec 2026','Role start guides, glossary, access explainer, feedback','Help now starts with a five-step guide for your role. New Glossary screen with 58 plain-language terms. New "Why can’t I do this?" screen shows every action, the rule and who can do it. You can report a problem or suggest a change from the top bar or Help.',[['glossary','Glossary'],['access','Why can’t I do this?']]],
+ ['5.0-draft.9','8 Dec 2026','Support group','About with nine tabs, Help with searchable FAQ, demo tour and assistant, and the How OmniOps is doing scorecard.',[['about','About'],['usage','How OmniOps is doing']]],
+ ['5.0-draft.8','8 Dec 2026','Tiers and the cost program','Service tiers and standards, runbooks, the cost-reduction program and the Executive scorecard.',[['tiers','Tier compliance'],['programs','Cost program'],['cxo','Executive scorecard']]],
+ ['5.0-draft.7','7 Dec 2026','Viewers by default, bulk uploads','Everyone starts as a viewer. Bulk uploads workspace with approval flow and evidence. Quiet hours and digests for email.',[['imports','Bulk uploads'],['admin','Admin control center']]]
+];
+function HLP6newsHtml(){
+ return H5sec('What’s new','Release notes for the last four drafts of the Master PRD and prototype. Sample release notes.',`<ul class="hlp6-news">${HLP6_NEWS.map(n=>`<li><div class="hd"><b>${esc(n[0])}</b><span class="muted sm">${esc(n[1])} · ${esc(n[2])}</span></div><p>${esc(n[3])}</p><div class="pacts">${n[4].map(([p,l])=>HLP6go(p,'Open '+l)).join('')}</div></li>`).join('')}</ul>`);
+}
+
+/* ============================ Feedback (HLP-014, HLP-015, UX-032) ============================ */
+const HLP6_FBT=[['problem','Report a problem'],['suggest','Suggest a change'],['question','Ask a question']];
+function HLP6feedbackHtml(){
+ const L=D.feedback.slice(0,6);
+ return H5sec('Report a problem or suggest a change','Tell the team what went wrong or what would help. In this prototype the note is kept in your browser session only and is not sent anywhere.',
+  `<div style="margin-bottom:12px">${btn('Report a problem or suggest a change',{act:'fb-open',kind:'primary',sm:1,icon:'alert'})}</div>`
+  +(L.length?`<h4 class="usg-h">Submitted in this session (${D.feedback.length})</h4><ul class="hlp6-fb" aria-label="Submitted feedback">${L.map(f=>`<li><div class="hd"><b>${esc(f.typeLabel)}</b><span class="muted sm">${esc(f.t)} · ${esc(f.by)} · on ${esc(f.screen)}</span></div><p>${esc(f.text)}</p></li>`).join('')}</ul>`:'<p class="sm muted" style="margin:0">Nothing submitted yet.</p>'));
+}
+function HLP6openFeedback(){
+ const cur=(TITLES[S.page]||{l:S.page}).l;
+ formDialog({title:'Report a problem or suggest a change',intro:'<p class="sm muted" style="margin:0 0 14px">Prototype only: this is saved in your browser session and recorded in the audit log. Do not enter secrets or personal data.</p>',
+  fields:[{id:'type',label:'What is this?',type:'select',options:HLP6_FBT.map(t=>[t[0],t[1]]),val:'problem'},
+   {id:'screen',label:'Screen',type:'text',val:cur,hint:'Filled in from the screen you were on. Change it if the note is about another screen.',required:'Name the screen.'},
+   {id:'text',label:'What happened, or what would you change?',rows:5,ph:'For example: I could not find who approves a bulk upload.',required:'Write a few words so the team can act on it.'}],
+  confirm:'Send feedback',onSubmit:v=>{
+   const tl=(HLP6_FBT.find(t=>t[0]===v.type)||[,'Feedback'])[1];
+   const f={id:'fb-'+(D.feedback.length+1),type:v.type,typeLabel:tl,screen:v.screen,text:v.text.slice(0,1000),by:uname(S.uid),t:stamp()};
+   D.feedback.unshift(f);audit(uname(S.uid),'Submitted feedback',f.id,tl+' on '+f.screen);
+   render();toast('Thank you. Your note was saved (sample, nothing was sent).');}});
+}
+
+/* ============================ Help screen: wrap, do not rewrite ============================ */
+(function(){
+ const base=pages.help;
+ pages.help=()=>{
+  let h=base();
+  h=h.replace('Start the demo tour</button></div></div>','Start the demo tour</button>'+btn('Report a problem',{act:'fb-open',icon:'alert'})+'</div></div>');
+  const mark='<div class="cols" style="margin-top:22px">',i=h.indexOf(mark);
+  const mid=HLP6startHtml();
+  h=i>=0?h.slice(0,i)+mid+h.slice(i):h+mid;
+  return h+`<div class="cols even" style="margin-top:22px">${HLP6newsHtml()}${HLP6feedbackHtml()}</div>`;
+ };
+})();
+
+/* ============================ Glossary (GLS-001 to GLS-006) ============================ */
+const GLS6_CATS={people:'People and access',rel:'Reliability and recovery',cost:'Cost and savings',gov:'Governance and evidence',tech:'Platform and technology',eng:'Engineering'};
+/* term, plain definition, category, screen where it appears, label of that screen use */
+const GLS6=[
+ ['SLI (service level indicator)','A number that measures how a service is doing, such as the share of requests that succeed or the time a page takes to load.','rel','monitoring'],
+ ['SLO (service level objective)','The target your team sets for an SLI, for example 99.9% of requests succeed each month. It is an internal goal.','rel','monitoring'],
+ ['SLA (service level agreement)','A promise to a customer about service, often with a penalty if missed. An SLA is usually looser than the SLO behind it.','rel','monitoring'],
+ ['Error budget','How much failure the SLO allows. A 99.9% target leaves 0.1% of the month. Spending it fast is a signal to slow down changes.','rel','monitoring'],
+ ['RTO (recovery time objective)','The longest a system may be down before it must be back. A Tier 0 system with a one-hour RTO must be restorable within an hour.','rel','tiers'],
+ ['RPO (recovery point objective)','How much recent data you can afford to lose, measured in time. An RPO of 15 minutes means backups are never older than 15 minutes.','rel','tiers'],
+ ['Runbook','Written steps to handle a known problem, so anyone on call can follow them. OmniOps counts an incident as covered when a runbook or automation matches it.','rel','usage'],
+ ['Disaster recovery test','A rehearsal of restoring a system from backup. A test that took longer than the RTO fails the check.','rel','tiers'],
+ ['Tier 0','The most critical systems: an outage stops the business or loses money fast. They have the strictest checklist.','rel','tiers'],
+ ['Tier 1','Important systems that customers notice quickly. A strong checklist, slightly looser than Tier 0.','rel','tiers'],
+ ['Tier 2','Supporting systems where a short outage is tolerable. A basic checklist.','rel','tiers'],
+ ['Tier 3','Low-impact or internal systems. A minimal checklist.','rel','tiers'],
+ ['Production readiness','Whether a system meets every check for its tier (owner, runbook, monitoring, backups, recovery test). A missing proof counts as not ready.','gov','tiers'],
+ ['Incident','A reported disruption, taken from your incident tool such as PagerDuty. OmniOps does not create incidents on its own.','rel','monitoring'],
+ ['MTTR (mean time to restore)','The average time from an incident starting to service being back. Lower is better.','rel','monitoring'],
+ ['p95 latency','The time within which 95 of every 100 requests finish. It shows what slower users feel, which an average hides.','rel','monitoring'],
+ ['Potential savings','An estimate of what you could save per month if approved stale assets were retired. It is not cash saved.','cost','finops'],
+ ['Realized savings','Savings confirmed in the billing data after the work was done, and verified by an L5 who does not own it. Only these count toward the target.','cost','programs'],
+ ['Commitment coverage','The share of eligible spend covered by discounted commitments such as reserved instances or savings plans. Low coverage can mean overpaying.','cost','finops'],
+ ['Amortized cost','A cost view that spreads upfront payments across the months they cover, so a yearly purchase does not spike one month.','cost','finops'],
+ ['Blended cost','A cost view that averages the rates of on-demand and discounted use across an account.','cost','finops'],
+ ['List price','The public price before any discount. Shown only to compare with what you pay.','cost','finops'],
+ ['Budget variance','The gap between spend and budget. Negative means under budget.','cost','finops'],
+ ['Cost program','The tracked list of cost-saving work, each item with an owner, a due date and a verification step.','cost','programs'],
+ ['Initiative','One piece of cost-saving work in the Cost program, handed to an owner.','cost','programs'],
+ ['Stale asset','An asset that looks unused. It is a governance label decided by people. OmniOps never stops or deletes it.','gov','stale'],
+ ['Not stale / Protect','A decision that an asset must stay, such as a disaster recovery standby. Only an L5 can unlock it.','gov','stale'],
+ ['Evidence','The recorded facts behind a number or decision, with their source and time. Without evidence a value shows as Unknown.','gov','stale'],
+ ['Evidence snapshot','The evidence frozen at the moment a request was made, with a check value, so an approver decides on exactly what was shown.','gov','approvals'],
+ ['Evidence coverage','How much of the evidence OmniOps expects was actually collected. Low coverage lowers confidence.','gov','inventory'],
+ ['Freshness','How recent the data is. Old data is shown as old, not hidden.','gov','integrations'],
+ ['Confidence','How sure OmniOps is about a finding, as a percentage, based on how much evidence agrees.','gov','ai-review'],
+ ['Unknown','A value OmniOps could not read. It is shown as Unknown, never as zero, and counts as not meeting a standard.','gov','tiers'],
+ ['Separation of duties','The person who starts a request can never decide it. Someone else must approve.','gov','approvals'],
+ ['Approval Centre','The one inbox for every decision that needs a person, with scope, evidence and expiry.','gov','approvals'],
+ ['Audit event','A permanent record of who did what and when, with a correlation ID. Read-only.','gov','security'],
+ ['Correlation ID','A short code that ties together every record of one action, so support can follow it end to end.','gov','activity'],
+ ['Levels L1 to L5','Each person has one level. L1 views. L2 also requests. L3 starts stale requests. L4 works across business units. L5 approves.','people','admin'],
+ ['Named role','An extra permission for one job, such as MCP administrator or auditor. A role never raises your level.','people','admin'],
+ ['Tenant','One customer organisation’s separate space in OmniOps. Data never crosses tenants.','people','admin'],
+ ['Tenant administrator','Changes tenant settings and gives working roles. Cannot give administrator roles.','people','admin'],
+ ['Super administrator','Exactly one per tenant. The only person who gives or removes administrator roles.','people','admin'],
+ ['Business unit','A part of the organisation, such as Payments or Data, used to group assets, cost and access.','people','inventory'],
+ ['Owner','The person or team accountable for an asset or system. Assets without an owner are a governance gap.','people','inventory'],
+ ['Collector','A read-only agent that reads one source such as AWS or GitHub on a schedule.','tech','integrations'],
+ ['Discovery','Finding assets. The first run reads everything. Later runs read only what changed since the watermark.','tech','integrations'],
+ ['Watermark','A bookmark of how far a source has been read. A failed run does not move it, so nothing is skipped.','tech','agents'],
+ ['Reconciliation','A periodic full read that catches missed events and deletions. One missing scan never means deleted.','tech','agents'],
+ ['MCP (Model Context Protocol)','A standard way for AI agents to call tools. OmniOps lists approved MCP servers and gives agents only read tools.','tech','mcp'],
+ ['BYOC (bring your own collector)','Running a collector inside your own network so credentials and raw data stay with you.','tech','integrations'],
+ ['RLS (row-level security)','A database rule that returns only the rows a person is allowed to see, so one tenant never reads another’s data.','tech','about'],
+ ['Bulk upload','Updating many assets from an Excel or CSV file. It is checked, previewed, approved by someone else and can be undone.','tech','imports'],
+ ['Data type','A kind of record OmniOps keeps, such as an asset or an incident. Administrators can define new ones.','tech','catalog'],
+ ['DORA metrics','Four measures of delivery: how often you deploy, how long a change takes, how often changes fail, and how fast you recover.','eng','insights'],
+ ['Recommendation','A suggestion from reviewing code or configuration. A person must approve before any pull request.','eng','ai-review'],
+ ['Pull request','A proposed code change that people review. OmniOps opens one only after approval and never merges it.','eng','ai-review'],
+ ['Agent','An automated worker that reads data and writes findings. Agents cannot approve, stop or delete anything.','eng','agents'],
+ ['SAMPLE data','Invented data used throughout this prototype. No figure on screen is real.','tech','about']
+];
+function GLSmatch(){
+ const g=HLP6.gls,ws=g.q.toLowerCase().split(/\s+/).filter(Boolean);
+ return GLS6.map((t,i)=>({t,i})).filter(({t})=>(g.cat==='all'||t[2]===g.cat)&&ws.every(w=>(t[0]+' '+t[1]+' '+GLS6_CATS[t[2]]).toLowerCase().includes(w))).sort((a,b)=>a.t[0].localeCompare(b.t[0]));
+}
+pages.glossary=()=>{
+ const g=HLP6.gls,m=GLSmatch();
+ const cats=[['all','All']].concat(Object.entries(GLS6_CATS));
+ return head({crumb:'Support / Glossary',answer:`${GLS6.length} terms in plain language. Search, or open the screen where a term appears.`,sub:'Every term in OmniOps explained without jargon. Examples use sample data.'})
+ +`<section class="panel" style="margin-top:22px"><div class="h5-form" role="search"><label class="vh" for="gls-q">Search the glossary</label><input id="gls-q" type="search" placeholder="Search terms, for example RTO" value="${esc(g.q)}" maxlength="80" autocomplete="off">${g.q||g.cat!=='all'?btn('Clear',{act:'gls-clear',kind:'ghost'}):''}</div>
+ <div class="pacts" role="group" aria-label="Filter by topic" style="margin-top:10px">${cats.map(([k,l])=>`<button class="btn sm ${g.cat===k?'primary':'ghost'}" data-act="gls-cat" data-id="${k}" aria-pressed="${g.cat===k}">${esc(l)}</button>`).join('')}</div>
+ <p class="sm muted" role="status" aria-live="polite" style="margin:10px 0">${m.length} of ${GLS6.length} ${plural(m.length,'term')} shown.</p>
+ ${m.length?`<dl class="gls6">${m.map(({t})=>`<div class="gls6-i"><dt>${esc(t[0])} <span class="muted sm">${esc(GLS6_CATS[t[2]])}</span></dt><dd>${esc(t[1])}<div style="margin-top:6px">${HLP6go(t[3],'Where it appears: '+TITLES[t[3]].l)}</div></dd></div>`).join('')}</dl>`:`<div class="empty"><b>No term matches “${esc(g.q)}”</b>Check the spelling, try one word, or use Clear. You can also ask the help assistant.<div style="margin-top:8px">${HLP6go('help','Open Help')}</div></div>`}</section>`;
+};
+
+/* ============================ Why can't I do this? (ACC-042 to ACC-044, UX-033) ============================ */
+const ACS6_ROWS=[
+ {a:'stale.initiate',l:'Start a stale request',rule:'L3 or above'},
+ {a:'stale.protect',l:'Mark an asset Not stale / Protect',rule:'L3 or above'},
+ {a:'stale.approve',l:'Approve a stale request',rule:'An L5, or a tenant administrator for a request an L5 started; never your own',ctx:()=>[{c:{initiator:'aisha'}},{c:{initiator:'elena'}}],cond:'Only requests that an L5 started.'},
+ {a:'stale.reject',l:'Reject a stale request',rule:'Same as approving',ctx:()=>[{c:{initiator:'aisha'}},{c:{initiator:'elena'}}],cond:'Only requests that an L5 started.'},
+ {a:'stale.withdraw',l:'Withdraw a stale request',rule:'Only the person who started it',ctx:()=>[{c:{initiator:S.uid}},{c:{initiator:'someone-else'}}],cond:'Only requests you started yourself.'},
+ {a:'stale.unlock',l:'Unlock a protected asset',rule:'An L5'},
+ {a:'stale.revoke',l:'Revoke an approval',rule:'An L5'},
+ {a:'pr.approve',l:'Approve a pull request',rule:'Repository reviewer under your repository rules; never your own request',ctx:()=>[{a:{requestedBy:'someone-else'},repo:'payments-api'}]},
+ {a:'dep.approve',l:'Approve a deployment',rule:'Deployment approver under your CI/CD rule; never your own request',ctx:()=>[{a:{requestedBy:'someone-else'}}]},
+ {a:'agent.control',l:'Pause, resume or rerun an agent',rule:'Agent operations administrator'},
+ {a:'view.share',l:'Share a saved view',rule:'L3 or above'},
+ {a:'rec.request',l:'Request a pull request from a recommendation',rule:'L2 or above'},
+ {a:'data.define',l:'Define a data or asset type',rule:'L5'},
+ {a:'admin.edit',l:'Edit administration rules and schedules',rule:'Tenant administrator'},
+ {a:'tenant.config',l:'Change tenant settings (email delivery)',rule:'Tenant administrator'},
+ {a:'roles.grant',l:'Give or remove a role',rule:'Tenant administrator for working roles; super administrator for administrator roles',ctx:()=>[{role:'auditor'},{role:'tenant-admin'}],cond:'Working roles only, not administrator roles.'},
+ {a:'mcp.submit',l:'Register an MCP server',rule:'L4 or above, or MCP administrator'},
+ {a:'mcp.review',l:'Review an MCP server',rule:'MCP administrator who did not submit it',ctx:()=>[{m:{by:'someone-else'}}]},
+ {a:'import.submit',l:'Submit a bulk upload',rule:'L4 or above, or data import administrator'},
+ {a:'import.approve',l:'Approve a bulk upload',rule:'An L5 or tenant administrator who did not submit it',ctx:()=>[{i:{by:'someone-else'}}]},
+ {a:'program.delegate',l:'Hand out cost-saving work or a compliance gap',rule:'L4 or above, or tenant administrator'},
+ {a:'program.confirm',l:'Confirm a verified saving',rule:'An L5 who does not own the initiative',ctx:()=>[{i:{ownerId:'someone-else'}}]}
+];
+const ACS6_SELF=/^You (started|requested|own|submitted)/;
+/* Same can() the buttons use, evaluated for any demo user by switching S.uid for the length of the call. */
+function ACS6eval(row,uid){
+ const keep=S.uid;S.uid=uid;
+ try{
+  const rs=(row.ctx?row.ctx():[{}]).map(c=>can(row.a,c));
+  const pass=r=>r.ok||ACS6_SELF.test(r.reason);
+  if(rs.every(pass))return {s:'yes',reason:''};
+  const hit=rs.find(r=>r.ok);
+  if(hit)return {s:'cond',reason:row.cond||''};
+  return {s:'no',reason:rs[0].reason};
+ }finally{S.uid=keep}
+}
+function ACS6rolesOf(u){
+ const own=new Set(u.roles||[]),all=rolesOf(u),out=[];
+ all.forEach(r=>out.push({r,implied:!own.has(r)}));
+ if(u.repo)out.push({r:'repo-reviewer',implied:false});if(u.deploy)out.push({r:'deploy-approver',implied:false});if(u.agentAdmin)out.push({r:'agent-admin',implied:false});
+ return out;
+}
+pages.access=()=>{
+ const u=me(),f=HLP6.acs.f,rows=ACS6_ROWS.map(r=>({r,e:ACS6eval(r,u.id)}));
+ const nYes=rows.filter(x=>x.e.s==='yes').length,nCond=rows.filter(x=>x.e.s==='cond').length,nNo=rows.filter(x=>x.e.s==='no').length;
+ const shown=rows.filter(x=>f==='all'||(f==='yes'&&x.e.s!=='no')||(f==='no'&&x.e.s==='no'));
+ const roles=ACS6rolesOf(u);
+ const who=r=>{const a=USERS.map(v=>({v,e:ACS6eval(r,v.id)})).filter(x=>x.e.s!=='no');return a.length?a.map(x=>esc(x.v.name)+(x.e.s==='cond'?' (some cases)':'')).join(', '):'Nobody in this sample'};
+ const pill_={yes:pill('good','Allowed'),cond:pill('warn','Sometimes'),no:pill('crit','Not allowed')};
+ return head({crumb:'Support / Why can’t I do this?',answer:`${u.name} is ${u.role} and can do ${nYes} of ${ACS6_ROWS.length} actions${nCond?`, ${nCond} only in some cases`:''}.`,sub:'Each row uses the same permission check as the buttons across OmniOps. When something is blocked, the reason below is the one you would be shown.'})
+ +`<div class="cols even" style="margin-top:22px">${H5sec('Who you are signed in as (demo)','Your level and named roles decide what you can do. A role never raises your level.',kv([['Person',esc(u.name)+' · '+esc(u.title)],['Level',pill('info',u.role)+` <span class="muted sm">L${RANK[u.role]} of 5</span>`],['Named roles',roles.length?`<ul style="margin:0;padding-left:18px">${roles.map(x=>`<li><b>${esc(ROLE_INFO[x.r]?ROLE_INFO[x.r][0]:x.r)}</b>${x.implied?' <span class="muted sm">(included in a higher role)</span>':''}</li>`).join('')}</ul>`:'None. Everyone starts as a viewer (L1, no roles).']]))
+ +H5sec('Try another person','Demo only. Switching changes every row below.',`<p class="sm" style="margin:0 0 10px">Use the person menu at the top right, or pick someone here. In a real tenant your level and roles come from your organisation’s directory and a tenant administrator.</p><div class="seg" role="group" aria-label="Switch demo user" style="flex-wrap:wrap">${USERS.map(v=>`<button data-act="user" data-id="${v.id}" aria-pressed="${v.id===u.id}">${esc(v.name.split(' ')[0])} · ${esc(v.role)}</button>`).join('')}</div><p class="sm muted" style="margin:10px 0 0">Need more access? Ask a tenant administrator. They give roles; only the super administrator gives administrator roles.</p>`)}</div>`
+ +`<section class="panel" style="margin-top:22px"><div class="ph" style="flex-wrap:wrap"><div><h3>What you can and cannot do</h3><p class="q">${nYes} allowed, ${nCond} sometimes, ${nNo} not allowed.</p></div><div class="seg" role="group" aria-label="Filter actions">${[['all','All'],['yes','Allowed'],['no','Not allowed']].map(([k,l])=>`<button data-act="acs-f" data-id="${k}" aria-pressed="${f===k}">${l}</button>`).join('')}</div></div>
+ ${tbl({label:'Actions and whether you may do them',cols:[{h:'Action'},{h:'Result'},{h:'Reason'},{h:'Rule'},{h:'Who can in this sample'}],rows:shown.map(({r,e})=>({cells:[`<b>${esc(r.l)}</b>`,pill_[e.s],e.s==='yes'?'You meet the rule.':esc(e.reason),esc(r.rule),who(r)]}))})}</section>`;
+};
+
+/* ============================ actions ============================ */
+const A6={
+ 'hlp6-guide':t=>{HLP6.guide=t.dataset.id;S._keep=1;render();const b=$(`[data-act="hlp6-guide"][data-id="${t.dataset.id}"]`);b&&b.focus()},
+ 'fb-open':()=>HLP6openFeedback(),
+ 'gls-cat':t=>{HLP6.gls.cat=t.dataset.id;S._keep=1;render();const b=$(`[data-act="gls-cat"][data-id="${t.dataset.id}"]`);b&&b.focus()},
+ 'gls-clear':()=>{HLP6.gls.q='';HLP6.gls.cat='all';S._keep=1;render();const i=$('#gls-q');i&&i.focus()},
+ 'acs-f':t=>{HLP6.acs.f=t.dataset.id;S._keep=1;render();const b=$(`[data-act="acs-f"][data-id="${t.dataset.id}"]`);b&&b.focus()}
+};
+document.addEventListener('input',e=>{const t=e.target;if(t&&t.id==='gls-q'){HLP6.gls.q=t.value;S._keep=1;render()}});
+ABT_BLURB.glossary='Plain-language meaning of every term used in OmniOps, with the screen where it appears.';
+ABT_BLURB.access='Shows what the signed-in person can and cannot do, with the exact reason and who can do it.';
+
+/* ===== pages7.js ===== */
+/* Commitment coverage and cost recommendations (MASTER-PRD FUT-006, release 1.1; CMT-001 to CMT-014). All figures are illustrative SAMPLE data.
+   The helpers below mirror packages/domain/src/commitments.ts (the tested version). OmniOps never buys, changes or cancels a commitment (SCP-001):
+   a person does that in the cloud console. Cost recommendations are their own record, separate from engineering recommendations (ENG-002). */
+const CMT7_FAMILIES={compute:'Compute',database:'Database',cache:'Cache',storage:'Storage'};
+const CMT7_KIND={reservation:'Reservation','savings-plan':'Savings plan','committed-use':'Committed use'};
+const CMT7_PAY={'no-upfront':'No upfront payment','partial-upfront':'Partial upfront','all-upfront':'All upfront'};
+const CMT7_UP={'no-upfront':0,'partial-upfront':.5,'all-upfront':1};
+const CMT7_REC_KIND={commitment:'Commitment',rightsize:'Rightsizing',idle:'Idle resource','storage-tier':'Storage tiering'};
+const CMT7_STATE={proposed:['info','Proposed'],accepted:['good','Accepted'],deferred:['warn','Deferred'],rejected:['neutral','Rejected'],'handed-out':['good','Handed out']};
+const CMT7_TEAM={compute:'Platform',database:'Data',cache:'Platform',storage:'Infrastructure'};
+const cmt7f=n=>Math.round(n*100)/100,cmt7p=n=>Math.round(n*10)/10,cmt7sum=a=>a.reduce((x,y)=>x+y,0);
+/* A deterministic daily history: a steady floor with peaks above it. */
+const cmt7series=(floor,peak,n=90,seed=1)=>Array.from({length:n},(_,i)=>{const w=Math.sin(i*1.7+seed)*.5+.5,spike=(i*7+seed)%11===0?1:0;return Math.round(floor+(peak-floor)*(spike?1:w*.55))});
+const CMT7_USAGE=[
+ {family:'compute',samples:cmt7series(2100,3400,90,1)},
+ {family:'database',samples:cmt7series(900,1250,90,3)},
+ {family:'cache',samples:cmt7series(300,380,60,5)},
+ {family:'storage',samples:cmt7series(520,610,90,2)}
+];
+/* Existing commitments. monthlyCommit is the on-demand value covered; usedMonthly is the part used. */
+D.commitments=[
+ {id:'HLD-1',family:'compute',kind:'savings-plan',monthlyCommit:30000,usedMonthly:27600,endDate:inDays(45)},
+ {id:'HLD-2',family:'compute',kind:'reservation',monthlyCommit:12000,usedMonthly:12000,endDate:inDays(200)},
+ {id:'HLD-3',family:'database',kind:'reservation',monthlyCommit:12000,usedMonthly:7800,endDate:inDays(22)},
+ {id:'HLD-4',family:'storage',kind:'committed-use',monthlyCommit:9000,usedMonthly:8700,endDate:inDays(310)}
+];
+const cmt7steady=s=>{const v=s.filter(x=>Number.isFinite(x)&&x>=0);return v.length?Math.min(...v):0};
+const cmt7avg=s=>{const v=s.filter(x=>Number.isFinite(x)&&x>=0);return v.length?cmt7sum(v)/v.length:0};
+const cmt7month=u=>cmt7f(cmt7steady(u.samples)*30);
+function cmt7coverage(){
+  return Object.keys(CMT7_FAMILIES).map(fam=>{
+    const u=CMT7_USAGE.find(x=>x.family===fam),cs=D.commitments.filter(c=>c.family===fam),steady=u?cmt7month(u):0,com=cmt7f(cmt7sum(cs.map(c=>c.monthlyCommit))),used=cmt7f(cmt7sum(cs.map(c=>c.usedMonthly)));
+    return{family:fam,steady,committed:com,used,cov:steady>0?cmt7p(com/steady*100):null,util:com>0?cmt7p(used/com*100):null,uncovered:cmt7f(Math.max(0,steady-com)),over:com>steady};
+  });
+}
+function cmt7summary(rows){
+  const st=cmt7sum(rows.map(r=>r.steady)),co=cmt7sum(rows.map(r=>r.committed)),us=cmt7sum(rows.map(r=>r.used));
+  return{steady:st,committed:co,cov:st>0?cmt7p(co/st*100):null,util:co>0?cmt7p(us/co*100):null,uncovered:cmt7sum(rows.map(r=>r.uncovered)),wasted:Math.max(0,co-us)};
+}
+function cmt7conf(samples){const v=samples.filter(x=>Number.isFinite(x)&&x>=0),a=cmt7avg(v),st=a>0?cmt7steady(v)/a:0;return v.length>=90&&st>=.8?'high':v.length>=30&&st>=.5?'medium':'low'}
+function cmt7breakEven(pay,term,disc){if(!(disc>0)||disc>=100)return null;const p=1-disc/100,s=CMT7_UP[pay];return Math.round(s*term*p/(1-(1-s)*p)*10)/10}
+/* Returns {ok,rec} like recommend() in the domain package. */
+function cmt7recommend(c,fallPct=20){
+  const u=CMT7_USAGE.find(x=>x.family===c.family);if(!u)return{ok:false,code:'NO_USAGE'};
+  const base=cmt7month(u),already=cmt7sum(D.commitments.filter(e=>e.family===c.family).map(e=>e.monthlyCommit)),room=Math.max(0,base-already);
+  if(room<=0)return{ok:false,code:'ALREADY_COVERED'};
+  const commit=cmt7f(Math.min(c.monthlyCommit,room)),d=c.discountPct/100,monthly=cmt7f(commit*d),after=base*(1-fallPct/100),stranded=cmt7f(Math.min(commit,Math.max(0,already+commit-after))),net=cmt7f(monthly-stranded);
+  const v=u.samples,conf=cmt7conf(v);
+  return{ok:true,rec:{commit,sized:commit<c.monthlyCommit,monthly,annual:cmt7f(monthly*12),conf,base,avg:cmt7f(cmt7avg(v)*30),peak:Math.max(...v)*30,n:v.length,already,room,
+    be:cmt7breakEven(c.payment,c.termMonths,c.discountPct),risk:net<0?'high':stranded>0?'medium':'low',stranded,net,fall:fallPct,lock:cmt7f(commit*(1-d)*c.termMonths),beUtil:cmt7p((1-d)*100),
+    assumptions:[`Steady usage is the lowest of ${v.length} daily samples (${usd(base)} a month), not the average of ${usd(cmt7avg(v)*30)}.`,`The quoted discount of ${c.discountPct}% against on-demand is taken as given. It is not checked against a contract.`,`Usage stays at or above the steady level for the ${c.termMonths}-month term.`,'Sized to the uncovered steady baseline only, so peaks stay on-demand.',`Payment option: ${CMT7_PAY[c.payment].toLowerCase()}. Taxes and credits are not modelled.`]}};
+}
+/* Generic cost recommendation store (CMT-008): other kinds (rightsize, idle, storage-tier) can be added with the same fields. */
+const cmt7mk=(id,cand,why)=>{
+  const r=cmt7recommend(cand).rec;
+  return{id,kind:'commitment',title:`${CMT7_KIND[cand.kind]}: commit ${usd(r.commit)} a month of ${CMT7_FAMILIES[cand.family].toLowerCase()} for ${cand.termMonths/12} ${cand.termMonths===12?'year':'years'}`,scope:CMT7_FAMILIES[cand.family],why,
+    cand,calc:r,evidence:[`Steady ${CMT7_FAMILIES[cand.family].toLowerCase()} usage is ${usd(r.base)} a month, the lowest of ${r.n} days. The average is ${usd(r.avg)}.`,`Existing commitments cover ${usd(r.already)} a month, leaving ${usd(r.room)} uncovered.`],
+    assumptions:r.assumptions,confidence:r.conf,estimate:{isEstimate:true,monthly:r.monthly},ownerId:null,status:'proposed',expiresAt:inDays(30),deferredUntil:null,initiativeId:null,log:[{at:TODAYISO,by:'Commitment analysis (read-only)',action:'propose',note:'Proposed from usage history. Advisory only.'}]};
+};
+D.costRecs=[
+ cmt7mk('CRC-001',{family:'compute',kind:'savings-plan',termMonths:12,payment:'no-upfront',monthlyCommit:20000,discountPct:28},'Steady compute is not covered above the commitments you already hold.'),
+ cmt7mk('CRC-002',{family:'database',kind:'reservation',termMonths:36,payment:'partial-upfront',monthlyCommit:8000,discountPct:41},'Database usage never fell below this level in 90 days.'),
+ cmt7mk('CRC-003',{family:'cache',kind:'reservation',termMonths:12,payment:'all-upfront',monthlyCommit:9000,discountPct:32},'Cache has no commitment at all, and its floor is steady.')
+];
+const CMT7={fam:null};
+const cmt7rec=id=>D.costRecs.find(r=>r.id===id);
+const cmt7open=r=>r.status==='proposed'||r.status==='deferred'||r.status==='accepted';
+const cmt7exp=r=>TODAYISO>r.expiresAt;
+const cmt7days=to=>Math.round((Date.parse(to+'T00:00:00Z')-Date.parse(TODAYISO+'T00:00:00Z'))/864e5);
+function cmt7expiring(){
+  return D.commitments.map(c=>({c,d:cmt7days(c.endDate)})).filter(x=>Number.isFinite(x.d)&&x.d<=90).sort((a,b)=>a.d-b.d).map(({c,d})=>{const u=c.monthlyCommit>0?cmt7p(c.usedMonthly/c.monthlyCommit*100):null;return{...c,d,util:u,lapsed:d<0,advice:u!==null&&u<80?'Used below 80%. Check the size before renewing, then renew or let it end in the cloud console.':'Renew as it is, or let it end, in the cloud console. OmniOps does not do it.'}});
+}
+const cmt7riskPill=r=>pill(r==='low'?'good':r==='medium'?'warn':'crit',`Risk if usage falls: ${r}`);
+const cmt7be=r=>r.be===null?'No saving':r.be===0?'From month 1':`${r.be} months`;
+function cmt7table(recs){
+  return tbl({label:'Cost recommendations',cols:[{h:'What to change'},{h:'Why'},{h:'Estimated saving a month',num:1},{h:'Status'},{h:''}],rows:recs.map(r=>{const c=r.calc,st=CMT7_STATE[r.status];return{attrs:`data-act="cmt-open" data-id="${r.id}"`,cells:[
+   `<button class="rowlink" tabindex="-1">${esc(r.title)}</button><span class="sub2">${esc(CMT7_REC_KIND[r.kind])} · ${esc(CMT7_PAY[r.cand.payment])}</span>`,
+   `<span class="sm">${esc(r.why)}</span>`,
+   `<b>${usd(r.estimate.monthly)}</b> ${pill('info','Estimate')}<div class="muted sm">${esc(r.confidence[0].toUpperCase()+r.confidence.slice(1))} confidence · Break-even: ${esc(cmt7be(c))}</div><div style="margin-top:4px">${cmt7riskPill(c.risk)}</div>`,
+   pill(st[0],st[1])+(cmt7exp(r)&&cmt7open(r)?' '+pill('crit','Expired'):'')+(r.status==='deferred'?`<div class="muted sm">Back on ${esc(r.deferredUntil)}</div>`:''),
+   btn(r.status==='proposed'?'Review':'Open',{act:'cmt-open',id:r.id,sm:1,kind:r.status==='proposed'?'primary':''})]}})});
+}
+function cmt7log(recs){
+  const rows=recs.flatMap(r=>r.log.map(l=>({...l,rid:r.id,t:r.title}))).sort((a,b)=>a.at<b.at?1:a.at>b.at?-1:0);
+  return rows.length?`<div class="timeline">${rows.map(l=>`<div class="tl"><div class="t">${esc(l.at)}</div><div class="d"></div><div><b>${esc(l.rid)}</b> ${esc(l.action)} by ${esc(l.by)}. ${esc(l.note)}</div></div>`).join('')}</div>`:'<p class="muted sm">No decisions yet.</p>';
+}
+pages.commit=()=>{
+  const rows=cmt7coverage(),s=cmt7summary(rows),open=D.costRecs.filter(r=>cmt7open(r)&&!cmt7exp(r)),est=cmt7sum(open.map(r=>r.estimate.monthly)),ex=cmt7expiring();
+  const covw=r=>r.cov===null?'<span class="muted sm">No steady spend</span>':`<div style="min-width:150px">${meter([{p:r.cov,c:r.over?'#f18a59':'#257de0'}],`${CMT7_FAMILIES[r.family]} coverage ${r.cov} percent of steady spend`,100)}</div>`;
+  return head({crumb:'Intelligence / Commitment coverage',answer:`Reserved and committed pricing covers ${s.cov}% of steady spend, and ${s.util}% of what you have committed is used. ${open.length} ${plural(open.length,'purchase could','purchases could')} save an estimated ${usd(est)} a month.`,
+   sub:'OmniOps shows what is covered and what to consider. It never buys, changes or cancels a commitment: a person does that in the cloud console. Savings here are estimates, never added to realized savings. All figures are SAMPLE data.',
+   actions:btn('Open cost program',{act:'go',attrs:'data-go="programs"',sm:1})})
+  +ledger([
+   {l:'Coverage of steady spend',v:`${s.cov}%`,n:`${usd(s.committed)} committed of ${usd(s.steady)} steady a month`,viz:meter([{p:s.cov,c:'#257de0'}],`Coverage ${s.cov} percent`,100)},
+   {l:'Utilization of commitments',v:`${s.util}%`,n:`${usd(s.wasted)} a month committed but unused`,viz:meter([{p:s.util,c:s.util<80?'#f18a59':'#1f8a4c'}],`Utilization ${s.util} percent`,100)},
+   {l:'Uncovered steady spend',v:`${usd(s.uncovered)}<span class="muted" style="font-size:15px;font-weight:500">/mo</span>`,n:'Lowest usage in 90 days, not the average'},
+   {l:'Estimated saving a month',v:`${usd(est)}<span class="muted" style="font-size:15px;font-weight:500">/mo</span>`,n:`${pill('info','Estimate')} if every open recommendation is followed. Not realized.`}])
+  +`<section class="panel" style="margin-top:22px"><div class="ph"><div><h3>Coverage by family</h3><p class="q">The line marks 100% of steady spend. Orange means committed above steady use.</p></div></div>${tbl({label:'Coverage by family',cols:[{h:'Family'},{h:'Steady spend a month',num:1},{h:'Committed a month',num:1},{h:'Coverage'},{h:'Utilization',num:1},{h:'Uncovered a month',num:1}],rows:rows.map(r=>({cells:[`<b>${esc(CMT7_FAMILIES[r.family])}</b>`,usd(r.steady),usd(r.committed),`${covw(r)}<div class="muted sm">${r.cov===null?'':r.cov+'%'}</div>`,r.util===null?'—':`<span style="${r.util<80?'color:var(--crit-t);font-weight:600':''}">${r.util}%</span>`,usd(r.uncovered)]}))})}</section>`
+  +`<section class="panel" style="margin-top:22px"><div class="ph"><div><h3>Cost recommendations</h3><p class="q">Advice for a person to act on. Accept, defer or reject each one; nothing is bought by OmniOps. Other kinds, such as rightsizing, will appear in this same queue.</p></div></div>${cmt7table(D.costRecs)}</section>`
+  +`<div class="cols even" style="margin-top:22px"><section class="panel"><div class="ph"><div><h3>Commitments ending within 90 days</h3><p class="q">Renew, resize or let end in the cloud console.</p></div></div>${ex.length?tbl({label:'Expiring commitments',cols:[{h:'Commitment'},{h:'Ends'},{h:'Used',num:1},{h:'What to do'}],rows:ex.map(c=>({cells:[`<b>${esc(c.id)}</b><div class="muted sm">${esc(CMT7_FAMILIES[c.family])} · ${esc(CMT7_KIND[c.kind])} · ${usd(c.monthlyCommit)}/mo</div>`,`${esc(c.endDate)}<div>${pill(c.lapsed?'crit':c.d<=30?'warn':'neutral',c.lapsed?'Ended':c.d+' days')}</div>`,c.util===null?'—':c.util+'%',`<span class="sm">${esc(c.advice)}</span>`]}))}):'<p class="muted sm">Nothing ends within 90 days.</p>'}</section>
+  <section class="panel"><div class="ph"><div><h3>Decision log</h3><p class="q">Every decision on a cost recommendation, newest first.</p></div></div>${cmt7log(D.costRecs)}</section></div>`;
+};
+function cmt7body(id){
+  const r=cmt7rec(id),c=r.calc,dlg=can('program.delegate'),lvl=RANK[me().role]>=3,live=cmt7open(r)&&!cmt7exp(r);
+  const acts=[];
+  if(live&&r.status!=='accepted')acts.push(btn('Accept recommendation',{act:'cmt-accept',id:r.id,kind:'primary',dis:!lvl,why:lvl?'':`Accepting a cost recommendation needs L3 or above. You are ${me().role}.`}),btn('Defer',{act:'cmt-defer',id:r.id}));
+  if(live&&r.status==='accepted')acts.push(btn('Create cost-program initiative',{act:'cmt-handout',id:r.id,kind:'primary',dis:!dlg.ok,why:dlg.ok?'':dlg.reason}));
+  if(live)acts.push(btn('Reject',{act:'cmt-reject',id:r.id}));
+  const banner=r.status==='handed-out'?callout('good',`<b>Handed out.</b> Initiative ${esc(r.initiativeId)} is in the Cost program. Its target is this estimate; a saving counts only after billing confirms it.`)
+   :r.status==='accepted'?callout('plain',`<b>Accepted as advice.</b> Nothing has been bought. A person buys it in the cloud console. ${dlg.ok?'You can create a cost-program initiative so the work is tracked.':'Creating an initiative needs L4 or above, or a tenant administrator.'}`)
+   :r.status==='rejected'?callout('plain','<b>Rejected.</b> It stays in the log.'):cmt7exp(r)?callout('warn','<b>Expired.</b> Usage has moved since this was made. It needs a fresh analysis before anyone decides.')
+   :callout('plain','<b>Advice only.</b> OmniOps never buys a commitment. If you accept it, a person does the purchase in the cloud console.');
+  const spread=[['Lowest day (steady)',usd(c.base)],['Average',usd(c.avg)],['Highest day',usd(c.peak)]];
+  return banner+`<div class="pacts" style="margin:12px 0">${acts.join('')}</div>`
+   +`<h3 style="margin:8px 0 6px">What would change</h3>`+kv([['Purchase',esc(`${CMT7_KIND[r.cand.kind]}, ${r.cand.termMonths} months, ${CMT7_PAY[r.cand.payment].toLowerCase()}`)],['Family',esc(r.scope)],['Commit',`${usd(c.commit)} a month of on-demand value${c.sized?' (cut back to the uncovered steady level)':''}`],['Quoted discount',r.cand.discountPct+'% (not confirmed)'],['Expires',esc(r.expiresAt)],['Owner',r.ownerId?esc(uname(r.ownerId)):'None yet']])
+   +`<h3 style="margin:16px 0 6px">Estimated saving ${pill('info','Estimate')}</h3>`+kv([['A month',`<b>${usd(c.monthly)}</b>`],['A year',usd(c.annual)],['Confidence',esc(r.confidence)],['Break-even',esc(cmt7be(c))+' (cash paid falls below on-demand)'],['Locked in over the term',usd(c.lock)],['Pays off while use stays above',c.beUtil+'% of the commitment']])
+   +`<p class="muted sm" style="margin:8px 0">An estimate, not cash saved. It is never added to realized savings (PRN-013).</p>`
+   +`<h3 style="margin:16px 0 6px">Risk if usage falls ${cmt7riskPill(c.risk)}</h3><p class="sm" style="margin:0 0 6px">If steady usage fell ${c.fall}%, about ${usd(c.stranded)} a month of this commitment would go unused, leaving a net ${c.net<0?'loss':'saving'} of ${usd(Math.abs(c.net))} a month.</p>`
+   +`<h3 style="margin:16px 0 6px">Usage evidence</h3>`+kv(spread.concat([['Days of history',String(c.n)],['Already committed',usd(c.already)+' a month'],['Uncovered steady spend',usd(c.room)+' a month']]))
+   +`<h3 style="margin:16px 0 6px">Assumptions</h3><ul class="sm" style="margin:0;padding-left:20px;display:grid;gap:4px">${r.assumptions.map(a=>`<li>${esc(a)}</li>`).join('')}</ul>`
+   +`<h3 style="margin:16px 0 6px">Decision log</h3>`+cmt7log([r]);
+}
+const cmt7log1=(r,action,note)=>{r.log.unshift({at:TODAYISO,by:uname(S.uid),action,note});audit(uname(S.uid),'Cost recommendation '+action,r.id,note)};
+const cmt7reopen=r=>{closeOverlay();render();drawer('Cost recommendation: '+r.id,()=>cmt7body(r.id))};
+const A7={
+ 'cmt-open':t=>{const r=cmt7rec(t.dataset.id);drawer('Cost recommendation: '+r.id,()=>cmt7body(r.id))},
+ 'cmt-accept':t=>{const r=cmt7rec(t.dataset.id);if(RANK[me().role]<3){toast(`Accepting a cost recommendation needs L3 or above. You are ${me().role}.`);return}
+   if(cmt7exp(r)){toast('This recommendation has expired.');return}
+   formDialog({title:'Accept: '+r.title,intro:`<p class="sm muted" style="margin:0 0 14px">This records that you agree with the advice. OmniOps does not buy anything; a person does it in the cloud console. Estimated saving ${usd(r.estimate.monthly)} a month, an estimate only.</p>`,fields:[{id:'n',label:'Note (optional)'}],confirm:'Accept recommendation',
+    onSubmit:v=>{r.status='accepted';r.ownerId=r.ownerId||S.uid;r.deferredUntil=null;cmt7log1(r,'accept',v.n||'Accepted as advice. Nothing is bought by OmniOps.');cmt7reopen(r);toast('Accepted. Create a cost-program initiative to track the work.')}})},
+ 'cmt-defer':t=>{const r=cmt7rec(t.dataset.id);
+   formDialog({title:'Defer: '+r.title,intro:'',fields:[{id:'d',label:'Look at it again on',type:'date',val:inDays(30),required:'Choose a date.'},{id:'n',label:'Why (optional)'}],confirm:'Defer',
+    onSubmit:v=>{if(v.d<=TODAYISO){toast('Choose a date after today.');return false}r.status='deferred';r.deferredUntil=v.d;cmt7log1(r,'defer',`${v.n||'Deferred'} until ${v.d}.`);cmt7reopen(r);toast('Deferred.')}})},
+ 'cmt-reject':t=>{const r=cmt7rec(t.dataset.id);
+   formDialog({title:'Reject: '+r.title,intro:'',fields:[{id:'w',label:'Reason for rejecting',required:'Say why it is being rejected.'}],confirm:'Reject',kind:'danger',
+    onSubmit:v=>{r.status='rejected';r.deferredUntil=null;cmt7log1(r,'reject',v.w);cmt7reopen(r);toast('Rejected. The reason is in the log.')}})},
+ 'cmt-handout':t=>{const r=cmt7rec(t.dataset.id),p=can('program.delegate');if(!p.ok){toast(p.reason);return}
+   if(r.status!=='accepted'){toast('Only an accepted recommendation can be handed out.');return}
+   formDialog({title:'Create cost-program initiative',intro:`<p class="sm muted" style="margin:0 0 14px">Adds “${esc(r.title)}” to the Cost program as a proposed initiative with a target of ${usd(r.estimate.monthly)} a month. The target is an estimate; it counts as saved only after an L5 confirms it in billing.</p>`,fields:[{id:'g',label:'Team',type:'select',options:BUS.map(b=>[b,b]),val:CMT7_TEAM[r.cand.family]||'Platform'}],confirm:'Create initiative',
+    onSubmit:v=>{const i={id:'ini-'+(D.initiatives.length+1),title:r.title,kind:'commitment',team:v.g,ownerId:null,dueDate:null,targetMonthly:r.estimate.monthly,verifiedMonthly:null,status:'proposed',note:`From cost recommendation ${r.id}. The target is an estimate.`};
+      D.initiatives.push(i);iniLog(i,`${uname(S.uid)} created it from cost recommendation ${r.id}.`);r.status='handed-out';r.initiativeId=i.id;cmt7log1(r,'hand-out',`Initiative ${i.id} created.`);cmt7reopen(r);toast('Initiative created. Hand it to an owner in the Cost program.')}})}
+};
+
+/* ===== pages8.js ===== */
+/* Release 1.1: Ownership and tagging (OWN-001..012, FUT-007) and Trends and team views over time (TRD-001..010, FUT-012).
+   Every figure on these screens is illustrative SAMPLE data. History is seeded and deterministic; the latest month is live from the
+   same functions the other screens use (tierRollup, runbookCover, programRoll, SPEND, BUDGET, ASSETS, SYSTEMS). */
+
+/* ---------- pure helpers: mirror packages/domain/src/ownership.ts (tested there) ---------- */
+const OWN8_TAGS=['owner','team','environment','costCentre','tier'];
+const OWN8_TAG_L={owner:'Owner',team:'Team',environment:'Environment',costCentre:'Cost centre',tier:'Tier'};
+const OWN8_NONE=['','-','—','unassigned','unknown','none','n/a'];
+const own8Has=o=>o!=null&&!OWN8_NONE.includes(String(o).trim().toLowerCase());
+const own8Pct=(p,t)=>t<=0?null:Math.round(Math.min(Math.max(p,0),t)/t*1000)/10;
+const own8Missing=tags=>OWN8_TAGS.filter(t=>t==='owner'?!own8Has(tags[t]):!String(tags[t]==null?'':tags[t]).trim());
+const trd8Delta=(cur,prev)=>{const abs=Math.round((cur-prev)*1000)/1000;return {abs,pct:prev===0?null:Math.round(abs/Math.abs(prev)*1000)/10,dir:abs>0?'up':abs<0?'down':'flat'}};
+const trd8Judge=(d,good,tol=0)=>Math.abs(d)<=tol?'unchanged':((d>0)===(good==='up')?'better':'worse');
+const trd8Hash=s=>{let h=2166136261;for(const c of String(s)){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0};
+const trd8Rng=seed=>{let a=trd8Hash(seed);return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}};
+
+/* ============================================================ Ownership and tagging ============================================================ */
+const OWN8={f:{tier:'all',team:'all',tag:'all'},
+ /* tags that are absent on the resource at the source (sample). Cost centre is also absent for about a quarter of the rest. */
+ miss:{'bastion-hosts':['team'],'vpn-gateway':['team'],'ml-notebook-shared':['team','costCentre'],'ml-datasets':['environment'],'customer-uploads':['environment','costCentre'],'reports-archive':['tier']},
+ unowned:['search-svc','ci-runner','dr-replica-west','vpn-gateway','ml-notebook-shared','archive-worker','legacy-reporting-job','reports-archive','clickstream-kafka','customer-uploads','bastion-hosts','reporting-db-replica-2','ml-datasets','acme/design-system','acme/reporting-jobs','internal-lb-orders'],
+ fix:{}};   /* key -> {team, costCentre} added when an owner is assigned */
+(function(){const set=new Set(OWN8.unowned);ASSETS.forEach(a=>{if(set.has(a.name))a.owner='Unassigned'})})();
+const own8CcOf=(key)=>'CC-'+(1000+trd8Hash('cc'+key)%90);
+function own8Items(){
+ const asset=a=>{const k='a:'+a.id,m=OWN8.miss[a.name]||[],fx=OWN8.fix[k]||{},tier=TIER_OF[a.crit]!=null?TIER_OF[a.crit]:null;
+  const noCc=m.includes('costCentre')||(!m.length&&trd8Hash('q'+a.name)%4===0);
+  const team=fx.team||(m.includes('team')||!a.bu||a.bu==='Unassigned'?'':a.bu);
+  return {key:k,kind:'Asset',ref:a,name:a.name,type:a.type,team,env:a.env,tier,owner:a.owner,cost:a.cost,
+   tags:{owner:a.owner,team,environment:m.includes('environment')?'':a.env,costCentre:fx.costCentre||(noCc?'':own8CcOf(k)),tier:tier==null||m.includes('tier')?'':TIER_NAME[tier]}}};
+ const sys=s=>{const k='s:'+s.id,fx=OWN8.fix[k]||{},own=s.facts.ownerAssigned?s.owner:'';
+  return {key:k,kind:'System',ref:s,name:s.name,type:'Tiered system',team:s.team,env:'Production',tier:s.tier,owner:own,cost:s.cost,
+   tags:{owner:own,team:s.team,environment:'Production',costCentre:fx.costCentre||(trd8Hash('q'+s.name)%3===0?'':own8CcOf(k)),tier:TIER_NAME[s.tier]}}};
+ return {assets:ASSETS.map(asset),systems:SYSTEMS.map(sys)};
+}
+function own8Stats(){
+ const {assets,systems}=own8Items(),n=assets.length,owned=assets.filter(i=>own8Has(i.owner)).length;
+ const full=assets.filter(i=>!own8Missing(i.tags).length).length,byTag=Object.fromEntries(OWN8_TAGS.map(t=>[t,assets.filter(i=>own8Missing(i.tags).includes(t)).length]));
+ const unA=assets.filter(i=>!own8Has(i.owner)),unS=systems.filter(i=>!own8Has(i.owner));
+ const amtA=unA.reduce((a,i)=>a+i.cost,0),totA=assets.reduce((a,i)=>a+i.cost,0),amtS=unS.reduce((a,i)=>a+i.cost,0);
+ const orphA=unA.filter(i=>i.tier!=null&&i.tier<=1),orphS=unS.filter(i=>i.tier<=1);
+ return {assets,systems,n,owned,pct:own8Pct(owned,n),full,tagPct:own8Pct(full,n),byTag,unA,unS,amtA,totA,amtS,spendPct:own8Pct(amtA,totA),orphA,orphS,orph:orphA.length+orphS.length};
+}
+const own8TierL=t=>t==null?'Untiered':TIER_NAME[t];
+function own8Rows(st){
+ return [...st.assets,...st.systems].filter(i=>{const m=own8Missing(i.tags);if(!m.length)return false;const f=OWN8.f;
+  return (f.tier==='all'||(f.tier==='none'?i.tier==null:String(i.tier)===f.tier))&&(f.team==='all'||i.team===f.team||(f.team==='none'&&!i.team))&&(f.tag==='all'||m.includes(f.tag))}).sort((a,b)=>(own8Has(a.owner)-own8Has(b.owner))||((a.tier==null?9:a.tier)-(b.tier==null?9:b.tier))||b.cost-a.cost);
+}
+function own8Cols(){
+ const dlg=can('program.delegate');
+ return [
+  {k:'name',h:'Item',v:i=>i.name,r:i=>`<b>${esc(i.name)}</b><div class="muted sm">${esc(i.kind)} · ${esc(i.type)}</div>`},
+  {k:'tier',h:'Tier',v:i=>own8TierL(i.tier),r:i=>pill(i.tier===0?'crit':i.tier===1?'warn':'neutral',own8TierL(i.tier))},
+  {k:'team',h:'Team',v:i=>i.team||'No team'},
+  {k:'owner',h:'Owner',v:i=>own8Has(i.owner)?i.owner:'No owner',r:i=>own8Has(i.owner)?esc(i.owner):'<span class="urgent">No owner</span>'},
+  {k:'miss',h:'Missing tags',v:i=>own8Missing(i.tags).map(t=>OWN8_TAG_L[t]).join(', '),r:i=>own8Missing(i.tags).map(t=>`<span class="own8-miss">${esc(OWN8_TAG_L[t])}</span>`).join(' ')},
+  {k:'cost',h:'Cost a month',num:1,v:i=>i.cost,r:i=>usdK(i.cost)},
+  {k:'act',h:'Action',v:i=>own8Has(i.owner)?'Review':'Assign owner',r:i=>`<div style="display:flex;gap:6px;flex-wrap:wrap">${own8Has(i.owner)?'':btn('Assign owner',{act:'own8-assign',id:i.key,sm:1,kind:dlg.ok?'primary':'',dis:!dlg.ok,why:dlg.ok?'':dlg.reason})}${btn('Missing tags',{act:'own8-open',id:i.key,sm:1})}</div>`}
+ ];
+}
+function own8Select(id,label,val,opts){return `<label class="sm own8-f">${esc(label)} <select data-input="${id}" aria-label="${esc(label)}">${opts.map(([v,l])=>`<option value="${esc(v)}" ${String(val)===String(v)?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`}
+pages.ownership=()=>{
+ const st=own8Stats(),rows=own8Rows(st),dlg=can('program.delegate'),teams=[...new Set([...st.assets,...st.systems].map(i=>i.team).filter(Boolean))].sort();
+ const answer=st.n?`${st.pct}% of ${N(st.n)} assets have an owner. ${usdK(st.amtA)} a month of spend has none.`:'No assets are listed yet, so ownership cannot be measured.';
+ const orphNames=[...st.orphA,...st.orphS].slice(0,3).map(i=>i.name).join(', ');
+ return head({crumb:'Governance / Ownership and tagging',answer,sub:`Spend nobody owns cannot be reduced, secured or retired by anyone. Every asset needs an owner and five tags: owner, team, environment, cost centre and tier. A blank or placeholder owner counts as no owner. SAMPLE data: the real estate figure comes with discovery.`,actions:btn('Export CSV',{act:'own8-export',icon:'download'})})
+ +ledger([
+  {l:'Ownership coverage',v:`${st.pct==null?'—':st.pct+'%'}`,n:`${N(st.owned)} of ${N(st.n)} assets have an owner`,viz:meter([{p:st.pct||0,c:'#1f8a4c'}],`${st.pct} percent of assets have an owner`)},
+  {l:'Required-tag coverage',v:`${st.tagPct==null?'—':st.tagPct+'%'}`,n:`${N(st.full)} of ${N(st.n)} carry all five tags. Most often missing: ${OWN8_TAG_L[OWN8_TAGS.slice().sort((a,b)=>st.byTag[b]-st.byTag[a])[0]]} (${Math.max(...Object.values(st.byTag))})`,viz:meter([{p:st.tagPct||0,c:'#257de0'}],`${st.tagPct} percent of assets carry every required tag`)},
+  {l:'Unowned spend a month',v:usdK(st.amtA),n:`${st.spendPct==null?'—':st.spendPct+'%'} of asset spend, ${st.unA.length} assets${st.unS.length?`. Plus ${usdK(st.amtS)} on ${st.unS.length} unowned system${st.unS.length>1?'s':''}`:''}`,viz:meter([{p:st.spendPct||0,c:'#c0392b'}],`${st.spendPct} percent of asset spend has no owner`)},
+  {l:'Orphaned Tier 0 and Tier 1',v:String(st.orph),n:st.orph?`No owner: ${esc(orphNames)}${st.orph>3?' and more':''}`:'Every Tier 0 and Tier 1 item has an owner'}])
+ +`<section class="panel" style="margin-top:22px"><div class="ph"><div><h3>Assets and systems to fix</h3><p class="q">${rows.length} of them lack an owner or a required tag. Assign an owner here and the tier checklist updates at once. ${dlg.ok?'':esc(dlg.reason)}</p></div></div>
+  <div class="filters" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 12px">
+  ${own8Select('own8-tier','Tier',OWN8.f.tier,[['all','All tiers'],['0','Tier 0'],['1','Tier 1'],['2','Tier 2'],['3','Tier 3'],['none','Untiered']])}
+  ${own8Select('own8-team','Team',OWN8.f.team,[['all','All teams'],...teams.map(t=>[t,t]),['none','No team']])}
+  ${own8Select('own8-tag','Missing tag',OWN8.f.tag,[['all','Any'],...OWN8_TAGS.map(t=>[t,OWN8_TAG_L[t]])])}
+  </div>
+  ${rows.length?dt('own8',{label:'Assets and systems without an owner or a required tag',exportName:'ownership-and-tagging',size:10,cols:own8Cols(),rows}):`<div class="empty"><b>Nothing to fix here</b>Every item matching these filters has an owner and all five tags. Clear a filter to see more.</div>`}
+  </section>`
+ +`<div class="cols even" style="margin-top:22px"><section class="panel"><div class="ph"><div><h3>Fixing many at once</h3><p class="q">One by one is slow for a large estate.</p></div></div>${callout('plain','<b>Bulk fix.</b> Put the owner, team and cost centre for many assets in a spreadsheet and upload it. A second person approves it before anything changes, and you can undo it.')}<div class="pacts" style="margin-top:12px">${btn('Open Bulk uploads',{act:'go',attrs:'data-go="imports"',icon:'ext',kind:'primary'})}</div></section>
+  <section class="panel"><div class="ph"><div><h3>What these numbers mean</h3><p class="q">Ownership coverage is success measure MET-002.</p></div></div><ul class="own8-defs"><li><b>Has an owner</b>: a named person or team. Blank, Unassigned, Unknown and a dash do not count.</li><li><b>Required tags</b>: owner, team, environment, cost centre, tier. An asset is complete only with all five.</li><li><b>Unowned spend</b>: the monthly cost of assets with no owner, as a share of all asset spend. Tiered systems are counted separately because their cost already includes their assets.</li><li><b>Orphaned</b>: Tier 0 or Tier 1 with no owner. They fail the owner criterion on the Tier compliance screen.</li></ul></section></div>`;
+};
+function own8Body(key){
+ const it=[...own8Items().assets,...own8Items().systems].find(i=>i.key===key),m=own8Missing(it.tags),dlg=can('program.delegate'),un=!own8Has(it.owner);
+ return callout(un&&it.tier!=null&&it.tier<=1?'crit':m.length?'warn':'good',m.length?`<b>${m.length} required tag${m.length>1?'s are':' is'} missing:</b> ${esc(m.map(t=>OWN8_TAG_L[t]).join(', '))}.${un&&it.tier!=null&&it.tier<=1?' This is a '+esc(TIER_NAME[it.tier])+' item with no owner, so it fails its tier standard.':''}`:'<b>All five required tags are present.</b>')
+  +kv([['Kind',esc(it.kind+' · '+it.type)],['Tier',esc(own8TierL(it.tier))],['Team',it.team?esc(it.team):'No team'],['Owner',own8Has(it.owner)?esc(it.owner):'No owner'],['Cost a month',usdK(it.cost)]])
+  +`<h3 style="margin:16px 0 6px">Required tags</h3>`+OWN8_TAGS.map(t=>{const miss=m.includes(t);return `<div class="li" style="align-items:flex-start"><div><b>${esc(OWN8_TAG_L[t])}</b><div class="muted sm">${miss?'Missing. Nothing to show here until it is set.':esc(it.tags[t])}</div></div>${pill(miss?'crit':'good',miss?'Missing':'Present')}</div>`}).join('')
+  +`<div class="pacts" style="margin:14px 0">${un?btn('Assign owner',{act:'own8-assign',id:key,kind:'primary',dis:!dlg.ok,why:dlg.ok?'':dlg.reason}):''}${it.kind==='System'?btn('Open tier checklist',{act:'sys-open',id:it.ref.id}):''}${btn('Open Bulk uploads',{act:'go',attrs:'data-go="imports"',icon:'ext'})}</div>`
+  +(dlg.ok?'':`<p class="why">${ico('lock',15)}<span>${esc(dlg.reason)}</span></p>`);
+}
+function own8Csv(){
+ const st=own8Stats(),rows=own8Rows(st);
+ return csv([['SAMPLE data. Assets and systems without an owner or a required tag.'],['Kind','Name','Type','Tier','Team','Owner','Missing tags','Cost a month'],...rows.map(i=>[i.kind,i.name,i.type,own8TierL(i.tier),i.team||'',own8Has(i.owner)?i.owner:'',own8Missing(i.tags).map(t=>OWN8_TAG_L[t]).join('; '),i.cost])]);
+}
+
+/* ============================================================ Trends and team views ============================================================ */
+const TRD8={months:12};
+const TRD8_N=12;
+function trd8Short(){const e=new Date();return Array.from({length:TRD8_N},(_,i)=>new Date(e.getFullYear(),e.getMonth()-(TRD8_N-1-i),1).toLocaleDateString('en-US',{month:'short'}))}
+function trd8Labels(){const e=new Date();return Array.from({length:TRD8_N},(_,i)=>{const d=new Date(e.getFullYear(),e.getMonth()-(TRD8_N-1-i),1);return d.toLocaleDateString('en-US',{month:'short',year:'2-digit'})})}
+/* history drifts from `start` to the live value `now`, with seeded wobble; the last point is always the live value */
+function trd8Gen(name,start,now,amp,{min=-Infinity,max=Infinity,curve=1,dp=1}={}){
+ const r=trd8Rng(name),f=10**dp;
+ return Array.from({length:TRD8_N},(_,i)=>{if(i===TRD8_N-1)return now;const t=i/(TRD8_N-1),v=start+(now-start)*Math.pow(t,curve)+(r()-.5)*2*amp;return Math.round(Math.min(max,Math.max(min,v))*f)/f});
+}
+function trd8Data(){
+ const roll=tierRollup(SYSTEMS),cov=runbookCover(SYSTEMS),pr=programRoll(),os=own8Stats();
+ const rbN=cov[0].systems+cov[1].systems,rb=rbN?Math.round((cov[0].inDate+cov[1].inDate)/rbN*1000)/10:0;
+ const own=os.pct==null?0:os.pct;
+ return {
+  spend:trd8Gen('spend',SPEND_TOTAL*.86,SPEND_TOTAL,SPEND_TOTAL*.018,{dp:0,min:0}),
+  budget:trd8Gen('budget',BUDGET_TOTAL*.95,BUDGET_TOTAL,BUDGET_TOTAL*.004,{dp:0,min:0}),
+  saving:trd8Gen('saving',0,pr.verified,pr.verified*.06,{dp:0,min:0,curve:2.2}),
+  t0:trd8Gen('t0',Math.max(0,roll[0].pct-24),roll[0].pct,3,{min:0,max:100}),
+  t1:trd8Gen('t1',Math.max(0,roll[1].pct-20),roll[1].pct,3,{min:0,max:100}),
+  own:trd8Gen('own',Math.max(0,own-13),own,1.4,{min:0,max:100}),
+  rb:trd8Gen('rb',Math.max(0,rb-22),rb,3,{min:0,max:100})
+ };
+}
+const trd8Pct=v=>v.toFixed(1)+'%';
+const TRD8_M=[
+ {key:'spend',title:'Total spend',unit:'money',good:'down',tol:1,fmt:usdK,note:'Spend over the month, all teams.'},
+ {key:'saving',title:'Verified saving a month',unit:'money',good:'up',tol:0,fmt:usdK,note:'Only savings confirmed in billing count.'},
+ {key:'t0',title:'Tier 0 compliance',unit:'pct',good:'up',tol:.5,fmt:trd8Pct,note:'Share of Tier 0 systems meeting their standard.'},
+ {key:'t1',title:'Tier 1 compliance',unit:'pct',good:'up',tol:.5,fmt:trd8Pct,note:'Share of Tier 1 systems meeting their standard.'},
+ {key:'own',title:'Ownership coverage',unit:'pct',good:'up',tol:.5,fmt:trd8Pct,note:'Share of assets with an owner (MET-002).'},
+ {key:'rb',title:'Runbooks in date',unit:'pct',good:'up',tol:.5,fmt:trd8Pct,note:'Tier 0 and Tier 1 systems with a runbook reviewed in time.'}
+];
+/* words for a change, never colour or an arrow alone */
+function trd8Change(cur,prev,m){
+ const d=trd8Delta(cur,prev),tolVal=m.unit==='money'?(d.pct==null?0:d.pct):d.abs,j=trd8Judge(tolVal,m.good,m.tol);
+ const arrow=d.dir==='up'?'▲':d.dir==='down'?'▼':'■';
+ const size=m.unit==='money'?(d.pct==null?usdK(Math.abs(d.abs)):Math.abs(d.pct)+'%'):Math.abs(d.abs)+' point'+(Math.abs(d.abs)===1?'':'s');
+ const zero=d.dir==='flat'||(m.unit==='money'&&d.pct!=null&&Math.abs(d.pct)<.05);
+ const words=zero?'No change':`${d.dir==='up'?'Up':'Down'} ${size}${j==='unchanged'?', within normal movement':', '+j}`;
+ return {arrow,words,cls:j==='better'?'good':j==='worse'?'bad':'flat',d,j};
+}
+function trd8Chart(key,data,labels,m,extra={}){
+ const v=data[key].slice(-TRD8.months),lab=labels.slice(-TRD8.months),lo=Math.min(...v),hi=Math.max(...v);
+ return chart(Object.assign({key:'trd8-'+key,type:'line',title:m.title,summary:`${m.title}, last ${TRD8.months} months (sample): lowest ${m.fmt(lo)}, highest ${m.fmt(hi)}, this month ${m.fmt(v[v.length-1])}.`,labels:lab,series:[{name:m.title,values:v,color:'#257de0'}],legend:false,endLabel:true,h:170,fmt:m.fmt,tick:m.unit==='money'?m.fmt:(x=>Math.round(x)+'%')},extra));
+}
+function trd8TeamRows(){
+ const pr=programRoll(),sys=SYSTEMS;
+ return BUS.slice().sort((a,b)=>a.localeCompare(b)).map(t=>{
+  const r=trd8Rng('team-'+t),g1=r(),g2=r(),g3=r(),g4=r();
+  const spend=SPEND[t],spendP=Math.round(spend/(1+(g1*.12-.04)));
+  const ts=pr.byTeam.find(x=>x.team===t)||{verified:0,overdue:0},sv=ts.verified,svP=sv?Math.round(sv*(.45+.5*g2)):0;
+  const m=sys.filter(s=>s.tier<=3&&s.team===t),meet=m.filter(s=>verdict(s)==='meets').length,pc=m.length?Math.round(meet/m.length*1000)/10:null;
+  const pcP=pc==null?null:Math.min(100,Math.max(0,Math.round(pc-(g3*20-8))));
+  const od=ts.overdue,odP=Math.max(0,od+Math.round(g4*3)-1);
+  return {team:t,spend,spendP,sv,svP,pc,pcP,n:m.length,od,odP};
+ });
+}
+function trd8Cell(main,sub,c){return `<b>${main}</b><div class="muted sm">${sub}</div><div class="sm trd8-chg ${c.cls}"><span aria-hidden="true">${c.arrow}</span> ${esc(c.words)}</div>`}
+pages.trends=()=>{
+ const data=trd8Data(),labels=trd8Labels(),short=trd8Short(),n=TRD8.months,L=data.t0.length,sl=k=>data[k].slice(-n);
+ const cur=k=>data[k][L-1],prev=k=>data[k][L-2];
+ const answer=`Over the last ${n} months Tier 0 compliance went from ${sl('t0')[0]}% to ${cur('t0')}%, ownership coverage from ${sl('own')[0]}% to ${cur('own')}%, and verified saving from ${usdK(sl('saving')[0])} to ${usdK(cur('saving'))} a month.`;
+ const seg=`<div class="seg" role="group" aria-label="Time range in months">${[3,6,12].map(m=>`<button data-act="trd8-range" data-id="${m}" aria-pressed="${n===m}">${m} months</button>`).join('')}</div>`;
+ const tiles=['spend','saving','t0','t1','own','rb'].map(k=>{const m=TRD8_M.find(x=>x.key===k),c=trd8Change(cur(k),prev(k),m);
+  return {l:m.title,v:m.fmt(cur(k)),n:`Last month ${m.fmt(prev(k))}. <span class="trd8-chg ${c.cls}"><span aria-hidden="true">${c.arrow}</span> ${esc(c.words)}</span>`,viz:k==='spend'?meter([{p:cur('spend')/Math.max(cur('spend'),cur('budget'))*100,c:'#257de0'}],`Spend ${usdK(cur('spend'))} against budget ${usdK(cur('budget'))}`,cur('budget')/Math.max(cur('spend'),cur('budget'))*100):undefined}});
+ const spendChart=()=>{const b=data.budget.slice(-n),s=sl('spend'),lab=short.slice(-n);
+  return chart({key:'trd8-spend',type:'line',title:'Total spend and budget',summary:`Total spend against budget, last ${n} months (sample): spend this month ${usdK(cur('spend'))}, budget ${usdK(cur('budget'))}.`,labels:lab,series:[{name:'Spend',values:s,color:'#257de0'},{name:'Budget',values:b,color:'#5a646e'}],legend:[{name:'Spend',color:'#257de0'},{name:'Budget',color:'#5a646e'}],endLabel:false,h:170,fmt:usdK,tick:usdK})};
+ const card=(key,title,qs,body,head_)=>`<section class="panel trd8-card"><div class="ph"><div><h3>${title}</h3><p class="q">${qs}</p></div><div class="acts">${tableBtn('trd8-'+key)}</div></div>${head_?`<h4 class="usg-h">${head_}</h4>`:''}${body}</section>`;
+ const mt=k=>TRD8_M.find(x=>x.key===k);
+ const small=`<div class="trd8-grid">
+  ${card('spend','Total spend against budget','One scale: both lines are dollars a month.',spendChart(),`This month: spend <b>${usdK(cur('spend'))}</b>, budget <b>${usdK(cur('budget'))}</b>`)}
+  ${['saving','t0','t1','own','rb'].map(k=>card(k,mt(k).title,mt(k).note,trd8Chart(k,data,short,mt(k),k==='saving'?{yMin:0}:{}),`This month: <b>${mt(k).fmt(cur(k))}</b>`)).join('')}</div>`;
+ const tr=trd8TeamRows();
+ const teamTbl=tbl({label:'Teams, this month compared with last month',cols:[{h:'Team'},{h:'Spend a month'},{h:'Verified saving a month'},{h:'Systems meeting standard'},{h:'Overdue initiatives'}],rows:tr.map(x=>{
+  const cs=trd8Change(x.spend,x.spendP,mt('spend')),cv=trd8Change(x.sv,x.svP,mt('saving')),co=trd8Change(x.od,x.odP,{unit:'count',good:'down',tol:0});
+  co.words=co.d.dir==='flat'?'No change':`${co.d.dir==='up'?'Up':'Down'} ${Math.abs(co.d.abs)}, ${co.j}`;
+  const cc=x.pc==null?null:trd8Change(x.pc,x.pcP,mt('t0'));
+  return {cells:[`<b>${esc(x.team)}</b>`,trd8Cell(usdK(x.spend),'Last month '+usdK(x.spendP),cs),trd8Cell(usdK(x.sv),'Last month '+usdK(x.svP),cv),cc?trd8Cell(trd8Pct(x.pc),`Last month ${trd8Pct(x.pcP)} (${x.n} systems)`,cc):'<span class="muted">No tiered systems</span>',trd8Cell(String(x.od),'Last month '+x.odP,co)]}})});
+ const mrows=labels.map((l,i)=>({l,i})).slice(-n).map(({l,i})=>({cells:[esc(l),usdK(data.spend[i]),usdK(data.budget[i]),usdK(data.saving[i]),trd8Pct(data.t0[i]),trd8Pct(data.t1[i]),trd8Pct(data.own[i]),trd8Pct(data.rb[i])]}));
+ return head({crumb:'Command / Trends and team views',answer,sub:'Month on month, so a slow slide shows before it becomes a problem. SAMPLE data: history is invented and fixed; the latest month is live and matches the other screens. Each chart has its own scale.',actions:btn('Export CSV',{act:'trd8-export',icon:'download'})})
+ +`<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px"><span class="sm muted">Time range</span>${seg}<span class="muted sm">The last point is this month so far, compared with last month in the tiles.</span></div>`
+ +ledger(tiles)
+ +`<div style="height:22px"></div>`+small
+ +`<section class="panel" style="margin-top:22px"><div class="ph" style="flex-wrap:wrap"><div><h3>Teams: this month and last month</h3><p class="q">Facts about teams, never about individuals. Teams are listed alphabetically: this is not a ranking and not a leaderboard. An arrow always comes with words.</p></div><div class="acts">${btn('Export CSV',{act:'trd8-export',id:'team',sm:1,icon:'download'})}</div></div>${teamTbl}</section>`
+ +`<section class="panel" style="margin-top:22px"><div class="ph" style="flex-wrap:wrap"><div><h3>All measures by month</h3><p class="q">The same numbers as the charts, last ${n} months.</p></div><div class="acts">${btn('Export CSV',{act:'trd8-export',sm:1,icon:'download'})}</div></div>${tbl({label:'All measures by month',cols:['Month','Spend','Budget','Verified saving a month','Tier 0 compliance','Tier 1 compliance','Ownership coverage','Runbooks in date'].map((h,i)=>({h,num:i>0})),rows:mrows})}</section>`;
+};
+function trd8Csv(kind){
+ const data=trd8Data(),labels=trd8Labels(),n=TRD8.months;
+ if(kind==='team')return csv([['SAMPLE data. Team facts, this month and last month. Not a ranking.'],['Team','Spend this month','Spend last month','Verified saving this month','Verified saving last month','Systems meeting standard % this month','Last month','Overdue initiatives this month','Last month'],...trd8TeamRows().map(x=>[x.team,x.spend,x.spendP,x.sv,x.svP,x.pc==null?'':x.pc,x.pcP==null?'':x.pcP,x.od,x.odP])]);
+ return csv([[`SAMPLE data. Last ${n} months. The final month is this month so far.`],['Month','Spend','Budget','Verified saving a month','Tier 0 compliance %','Tier 1 compliance %','Ownership coverage %','Runbooks in date %'],...labels.map((l,i)=>[l,data.spend[i],data.budget[i],data.saving[i],data.t0[i],data.t1[i],data.own[i],data.rb[i]]).slice(-n)]);
+}
+
+/* ============================================================ actions ============================================================ */
+const A8={
+ 'own8-open':t=>{const k=t.dataset.id,it=[...own8Items().assets,...own8Items().systems].find(i=>i.key===k);if(!it)return;drawer('Tags: '+it.name,()=>own8Body(k))},
+ 'own8-assign':t=>{
+  const k=t.dataset.id,it=[...own8Items().assets,...own8Items().systems].find(i=>i.key===k),p=can('program.delegate');
+  if(!it)return;if(!p.ok){toast(p.reason);return}
+  const m=own8Missing(it.tags),fields=[{id:'o',label:'Owner',type:'select',options:ownerOpts(),required:true}];
+  if(m.includes('team'))fields.push({id:'t',label:'Team',type:'select',options:BUS.map(b=>[b,b]),hint:'The team tag is also missing, so set it now.'});
+  if(m.includes('costCentre'))fields.push({id:'c',label:'Cost centre',type:'text',ph:'CC-1042',hint:'Optional. Leave blank to fix it later.'});
+  formDialog({title:'Assign an owner: '+it.name,intro:`<p class="sm muted" style="margin:0 0 14px">${esc(it.kind)} · ${esc(own8TierL(it.tier))}. The owner is emailed. ${it.kind==='System'?'The tier checklist will show an owner.':'The inventory shows the new owner.'}</p>`,fields,confirm:'Assign owner',
+   onSubmit:v=>{
+    const who=U(v.o).name,fx=OWN8.fix[k]||(OWN8.fix[k]={});
+    if(v.t)fx.team=v.t;if(v.c)fx.costCentre=v.c;
+    if(it.kind==='System'){it.ref.owner=who;it.ref.facts.ownerAssigned=true}else it.ref.owner=who;
+    audit(uname(S.uid),'Owner assigned',it.name,`${who}${v.t?', team '+v.t:''}${v.c?', cost centre '+v.c:''}. Was: no owner. ${own8TierL(it.tier)}.`);
+    closeOverlay();render();toast(`${who} now owns ${it.name}.${it.kind==='System'?' Its tier checklist now passes the owner criterion.':''}`)}});
+ },
+ 'own8-export':()=>{download('ownership-and-tagging.csv',own8Csv());audit(uname(S.uid),'Exported CSV','ownership-and-tagging','Sample data');toast('Exported (sample data).')},
+ 'trd8-range':t=>{TRD8.months=+t.dataset.id;S._keep=1;render();const b=$(`[data-act="trd8-range"][data-id="${TRD8.months}"]`);b&&b.focus()},
+ 'trd8-export':t=>{const k=t.dataset.id==='team'?'team':'all';download(k==='team'?'team-facts-this-month.csv':`trends-${TRD8.months}-months.csv`,trd8Csv(k));audit(uname(S.uid),'Exported CSV','trends','Sample data'+(k==='team'?', team view':', '+TRD8.months+' months'));toast('Exported (sample data).')}
+};
+document.addEventListener('change',e=>{
+ const t=e.target,k=t&&t.dataset&&t.dataset.input;if(!k||k.indexOf('own8-')!==0)return;
+ if(k==='own8-tier')OWN8.f.tier=t.value;else if(k==='own8-team')OWN8.f.team=t.value;else if(k==='own8-tag')OWN8.f.tag=t.value;else return;
+ const dt_=DT.own8;if(dt_)dt_.page=0;S._keep=1;render();
+});
+
+/* ===== pages9.js ===== */
+/* Release 1.1: weekly executive digest (DIG-001 to DIG-008) and board pack export (BRD-001 to BRD-006).
+   Both are built in the browser from the same scorecard facts as the Executive scorecard. All data is invented SAMPLE data. */
+
+/* ---------- weekly executive digest ---------- */
+const DIG9={
+  st:{enabled:false,day:'mon'},   /* personal preference, off by default (DIG-003) */
+  days:[['mon','Monday'],['tue','Tuesday'],['wed','Wednesday'],['thu','Thursday'],['fri','Friday'],['sat','Saturday'],['sun','Sunday']],
+  /* ISO 8601 week, for example 2026-W50, the same rule the server uses to send once per person per week (DIG-005). */
+  week(ms){const d=new Date(ms),day=(d.getUTCDay()+6)%7,th=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()-day+3),y=new Date(th).getUTCFullYear();
+    return y+'-W'+String(Math.floor((th-Date.UTC(y,0,1))/864e5/7)+1).padStart(2,'0')},
+  /* The facts the scorecard shows, limited to what the signed-in person may decide or see (DIG-003). */
+  facts(){
+    const roll=tierRollup(SYSTEMS),r=programRoll(),u=me(),dec=[];
+    mine().forEach(a=>dec.push({title:a.title,page:'approvals'}));
+    D.initiatives.filter(i=>i.status==='delivered'&&can('program.confirm',{i}).ok).forEach(i=>dec.push({title:'Confirm the saving: '+i.title,page:'programs'}));
+    const open=D.initiatives.filter(i=>i.status==='proposed');
+    if(open.length&&can('program.delegate').ok)dec.push({title:open.length+' cost '+(open.length===1?'initiative needs':'initiatives need')+' an owner',page:'programs'});
+    return {asOf:new Date().toISOString(),spend:{total:SPEND_TOTAL,budget:BUDGET_TOTAL},saving:{verified:r.verified,target:r.target},
+      tiers:roll.slice(0,2).map(x=>({tier:x.tier,systems:x.systems,meeting:x.meeting})),
+      overdue:D.initiatives.filter(iniLate).map(i=>({title:i.title,dueDate:i.dueDate,owner:i.ownerId?U(i.ownerId).name:''})),
+      decisions:dec,
+      /* Asset changes are for L3 and above (NTF-005). */
+      changes:RANK[u.role]>=3?D.audit.slice(0,5).map(a=>({at:a.t,text:`${a.actor}: ${a.action} ${a.target}`})):[]};
+  },
+  build(f){
+    const pct=(f.spend.total-f.spend.budget)/f.spend.budget*100,wk=this.week(Date.now()),s=[];
+    const add=(id,title,text,page)=>s.push({id,title,text,page});
+    add('spend','Spend against budget',`${usdK(f.spend.total)} spent against a budget of ${usdK(f.spend.budget)}: ${Math.abs(pct).toFixed(1)}% ${pct<=0?'under':'over'} budget.`,'finops');
+    add('saving','Verified saving against target',`${usdK(f.saving.verified)} a month is confirmed against billing, against a target of ${usdK(f.saving.target)}${f.saving.target?` (${Math.round(f.saving.verified/f.saving.target*100)}%)`:''}. Estimates are not counted.`,'programs');
+    add('tiers','Tier 0 and Tier 1 compliance',f.tiers.map(t=>`Tier ${t.tier}: ${t.meeting} of ${t.systems} meet the standard`).join('. ')+'.','tiers');
+    add('overdue','Overdue initiatives',f.overdue.length?`${f.overdue.length} ${f.overdue.length===1?'initiative':'initiatives'} past due: ${f.overdue.map(o=>`${o.title} (due ${o.dueDate}${o.owner?', '+o.owner:''})`).join('; ')}.`:'No initiatives are overdue.','programs');
+    add('decisions','Waiting for your decision',f.decisions.length?`${f.decisions.length} ${f.decisions.length===1?'item':'items'}: ${f.decisions.map(d=>d.title).join('; ')}.`:'Nothing is waiting for you.','approvals');
+    add('changes','What changed this week',f.changes.length?f.changes.map(c=>`${c.at} ${c.text}`).join('\n'):'No changes you can see.','activity');
+    return {week:wk,subject:`OmniOps weekly executive digest, ${wk}`,sections:s};
+  },
+  /* Controls for the notification preferences page (DIG-003). Written into the existing preference lists with one call. */
+  prefs(){
+    const st=this.st;
+    return `<div class="dig9" id="dig9-prefs"><div class="list" style="margin-top:12px"><label class="li" style="cursor:pointer"><span><b>Weekly executive digest</b><span class="muted sm" style="display:block">Spend, saving, tier compliance, overdue work and what needs you, once a week. Off unless you turn it on. Quiet hours do not hold it.</span></span><input type="checkbox" id="dig9-on" data-dig9="on" ${st.enabled?'checked':''} style="width:18px;height:18px;accent-color:#14171a"></label>
+    <div class="li"><label for="dig9-day">Send it on</label><select id="dig9-day" data-dig9="day" ${st.enabled?'':'disabled'}>${this.days.map(([v,l])=>`<option value="${v}" ${st.day===v?'selected':''}>${l}</option>`).join('')}</select></div></div>
+    <div style="margin-top:10px">${btn('Preview this week’s digest',{act:'dig9-preview',sm:1,icon:'file'})}</div></div>`;
+  },
+  preview(){
+    const f=this.facts(),d=this.build(f),st=this.st,dn=(this.days.find(x=>x[0]===st.day)||[])[1];
+    dialog('Preview this week’s digest',()=>`<p class="sm muted" style="margin:0 0 10px">${st.enabled?`You will get this every ${esc(dn)}.`:'You have not turned the weekly digest on, so this is only a preview. Nothing is sent.'} It shows only what you may decide or see.</p>
+      <p style="margin:0 0 12px"><b>Subject:</b> <span id="dig9-subject">${esc(d.subject)}</span></p>
+      ${d.sections.map(s=>`<section class="dig9-sec"><h3>${esc(s.title)}</h3><p>${esc(s.text).replace(/\n/g,'<br>')}</p><button type="button" class="btn ghost sm" data-act="dig9-go" data-id="${s.page}">Open ${esc(TITLES[s.page]?TITLES[s.page].l:s.page)}</button></section>`).join('')}
+      <p class="sm muted" style="margin:12px 0 0">Figures as of ${esc(f.asOf.slice(0,10))}. Sample data.</p>`,
+      [{label:'Close'},{label:'Download as text',onClick:()=>{download('executive-digest-'+d.week+'.txt',d.subject+'\n\n'+d.sections.map(s=>s.title+'\n  '+s.text+'\n  #'+s.page).join('\n\n'),'text/plain');toast('Downloaded.');return false}}]);
+  }
+};
+/* Choices are kept per browser session only. This listener handles the digest controls, which do not use the shared data-input handler. */
+document.addEventListener('change',e=>{
+  const t=e.target,k=t.dataset&&t.dataset.dig9;if(!k)return;
+  if(k==='on')DIG9.st.enabled=t.checked;else if(k==='day')DIG9.st.day=t.value;
+  const d=document.getElementById('dig9-day');if(d)d.disabled=!DIG9.st.enabled;
+  toast(DIG9.st.enabled?`Weekly digest on, every ${(DIG9.days.find(x=>x[0]===DIG9.st.day)||[])[1]}.`:'Weekly digest off.');
+});
+
+/* ---------- board pack ---------- */
+const BRD9={
+  /* A self-contained, print-optimised page: A4 landscape, one sheet, no external requests (BRD-001, BRD-002). */
+  html(){
+    const roll=tierRollup(SYSTEMS),r=programRoll(),cov=runbookCover(SYSTEMS),t0=roll[0],t1=roll[1],bu=(SPEND_TOTAL-BUDGET_TOTAL)/BUDGET_TOTAL*100;
+    const rb01=cov[0].inDate+cov[1].inDate,rbn=cov[0].systems+cov[1].systems,when=new Date().toISOString();
+    const answer=`Spend is ${Math.abs(bu).toFixed(1)}% ${bu<=0?'under':'over'} budget, ${usdK(r.verified)} a month is verified as saved, and ${t0.meeting} of ${t0.systems} Tier 0 systems meet their standard.`;
+    const bar=(p,c)=>`<div class="bar"><i style="width:${Math.max(0,Math.min(100,p)).toFixed(1)}%;background:${c}"></i></div>`;
+    const tile=(l,v,n,b)=>`<div class="tile"><div class="l">${esc(l)}</div><div class="v">${esc(v)}</div><div class="n">${esc(n)}</div>${b||''}</div>`;
+    const worst=SYSTEMS.filter(s=>s.tier<=1&&verdict(s)!=='meets').sort((a,b)=>a.tier-b.tier||evaluate(b).filter(c=>c.status==='fail').length-evaluate(a).filter(c=>c.status==='fail').length).slice(0,5);
+    const dec=[];
+    approvals().forEach(a=>dec.push([a.title,a.kind==='stale'?'An L5 approver':a.kind==='pr'?'A repository reviewer':'A deployment approver','Expires in '+fmtLeft(a.expiresAt)]));
+    D.initiatives.filter(i=>i.status==='delivered').forEach(i=>dec.push(['Confirm the saving: '+i.title,'An L5 who is not the owner','Due '+(i.dueDate||'not set')]));
+    const open=D.initiatives.filter(i=>i.status==='proposed');
+    open.forEach(i=>dec.push(['Name an owner: '+i.title,'An L4 or above, or a tenant administrator','Target '+usdK(i.targetMonthly)+' a month']));
+    const th=h=>`<th>${esc(h)}</th>`,td=(x,c)=>`<td${c?` class="${c}"`:''}>${x}</td>`;
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Board pack, ${esc(TODAYISO)} (SAMPLE)</title>
+<style>
+@page{size:A4 landscape;margin:8mm}
+*{box-sizing:border-box}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;background:#e6e9ec;color:#14171a;font:9pt/1.35 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.bar-top{max-width:297mm;margin:10px auto 0;padding:0 8px;display:flex;gap:10px;align-items:center;justify-content:flex-end}
+.bar-top button{font:inherit;font-weight:600;padding:8px 14px;border:0;border-radius:8px;background:#14171a;color:#fff;cursor:pointer}
+.bar-top span{color:#555;font-size:12px;margin-right:auto}
+.sheet{width:281mm;height:194mm;margin:10px auto 20px;background:#fff;padding:7mm 8mm;overflow:hidden;box-shadow:0 2px 14px rgba(0,0,0,.15);display:flex;flex-direction:column;gap:3.2mm}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:8mm}
+.kick{margin:0;font-size:8pt;letter-spacing:.06em;text-transform:uppercase;color:#5a6270}
+h1{margin:1mm 0 0;font-size:15pt;line-height:1.25;font-weight:650;letter-spacing:-.01em;max-width:200mm}
+.stamp{text-align:right;white-space:nowrap}
+.sample{display:inline-block;padding:1mm 3mm;border:1.4px solid #b7791f;background:#fdf3d9;color:#7a4d00;font-weight:700;border-radius:99px;font-size:8.5pt;letter-spacing:.04em}
+.stamp div{margin-top:1.2mm;color:#5a6270;font-size:8pt}
+.tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:2.4mm}
+.tile{border:1px solid #d5dae0;border-radius:6px;padding:2.2mm 2.8mm}
+.tile .l{font-size:7.5pt;color:#5a6270}.tile .v{font-size:16pt;font-weight:700;letter-spacing:-.02em;line-height:1.15}.tile .n{font-size:7.5pt;color:#3b424c;min-height:3.2em}
+.bar{height:5px;background:#e8ebef;border-radius:3px;overflow:hidden;margin-top:1.2mm}.bar i{display:block;height:100%}
+.cols{display:grid;grid-template-columns:1fr 1.15fr 1.15fr;gap:3mm}
+section{border:1px solid #d5dae0;border-radius:6px;padding:2.4mm 3mm;min-width:0}
+h2{margin:0 0 1.4mm;font-size:9.5pt}
+table{width:100%;border-collapse:collapse;font-size:8pt}
+th{text-align:left;font-weight:600;color:#5a6270;border-bottom:1px solid #c9ced5;padding:.8mm 1mm}
+td{padding:.9mm 1mm;border-bottom:1px solid #eceff2;vertical-align:top}.num{text-align:right;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+.dec{flex:1;min-height:0;overflow:hidden}
+.foot{display:flex;justify-content:space-between;gap:6mm;color:#5a6270;font-size:7.5pt;border-top:1px solid #d5dae0;padding-top:1.6mm}
+@media print{html,body{background:#fff;height:auto}.bar-top{display:none}.sheet{margin:0;box-shadow:none;width:100%;height:188mm;break-after:avoid;page-break-after:avoid}}
+@media screen and (max-width:900px){.sheet{width:auto;height:auto;margin:8px;padding:14px;overflow:visible}.tiles{grid-template-columns:repeat(2,1fr)}.cols{grid-template-columns:1fr}header{flex-direction:column}.stamp{text-align:left}}
+</style></head><body>
+<div class="bar-top"><span>Press Print, then choose Save as PDF to keep a copy. Landscape A4, one page.</span><button type="button" onclick="window.print()">Print or save as PDF</button></div>
+<div class="sheet">
+<header><div><p class="kick">Board pack · Infrastructure cost and service risk</p><h1>${esc(answer)}</h1></div><div class="stamp"><span class="sample">SAMPLE DATA</span><div>${esc(TODAYISO)} · figures as of ${esc(when.slice(0,16).replace('T',' '))} UTC</div></div></header>
+<div class="tiles">
+${tile('Spend, last 30 days',usdK(SPEND_TOTAL),`${bu<=0?'Under':'Over'} budget of ${usdK(BUDGET_TOTAL)} by ${Math.abs(bu).toFixed(1)}%`,bar(SPEND_TOTAL/Math.max(SPEND_TOTAL,BUDGET_TOTAL)*100,'#257de0'))}
+${tile('Verified saving a month',usdK(r.verified),`Against a program target of ${usdK(r.target)}. Estimates are not counted.`,bar(r.target?r.verified/r.target*100:0,'#1f8a4c'))}
+${tile('Tier 0 meeting standard',`${t0.meeting}/${t0.systems}`,`${t0.failing} fail, ${t0.unproven} unproven`,bar(t0.systems?t0.meeting/t0.systems*100:0,'#1f8a4c'))}
+${tile('Tier 1 meeting standard',`${t1.meeting}/${t1.systems}`,`${t1.failing} fail, ${t1.unproven} unproven`,bar(t1.systems?t1.meeting/t1.systems*100:0,'#1f8a4c'))}
+${tile('Initiatives overdue',String(r.overdue),`${r.inFlight} in flight, ${r.open} without an owner`)}
+${tile('Runbooks in date, Tier 0 and 1',`${rb01}/${rbn}`,`${rbn?Math.round(rb01/rbn*100):0}% reviewed in time`,bar(rbn?rb01/rbn*100:0,'#1f8a4c'))}
+</div>
+<div class="cols">
+<section><h2>Compliance by tier</h2><table><thead><tr>${th('Tier')}${th('Meeting')}${th('Largest gap')}</tr></thead><tbody>${roll.map(x=>`<tr>${td('<b>'+TIER_NAME[x.tier]+'</b>')}${td(x.meeting+' of '+x.systems+' ('+x.pct+'%)')}${td(esc(topGap(x)))}</tr>`).join('')}</tbody></table></section>
+<section><h2>Cost program by team</h2><table><thead><tr>${th('Team')}<th class="num">Target a month</th><th class="num">Verified</th><th class="num">Overdue</th></tr></thead><tbody>${r.byTeam.map(t=>`<tr>${td(esc(t.team))}${td(usdK(t.target),'num')}${td(usdK(t.verified),'num')}${td(String(t.overdue),'num')}</tr>`).join('')}</tbody></table></section>
+<section><h2>Top gaps, Tier 0 and Tier 1</h2>${worst.length?`<table><thead><tr>${th('System')}${th('Tier')}${th('Gaps')}</tr></thead><tbody>${worst.map(s=>`<tr>${td('<b>'+esc(s.name)+'</b>')}${td(String(s.tier))}${td(esc(evaluate(s).filter(c=>c.status!=='pass').map(c=>CRIT_SHORT[c.id]).join(', ')))}</tr>`).join('')}</tbody></table>`:'<p>Every Tier 0 and Tier 1 system meets its standard.</p>'}</section>
+</div>
+<section class="dec"><h2>Decisions needed (${dec.length})</h2>${dec.length?`<table><thead><tr>${th('Decision')}${th('Waiting on')}${th('When')}</tr></thead><tbody>${dec.slice(0,5).map(x=>`<tr>${x.map(c=>td(esc(c))).join('')}</tr>`).join('')}</tbody></table>${dec.length>5?`<p style="margin:1mm 0 0">and ${dec.length-5} more in OmniOps.</p>`:''}`:'<p>Nothing is waiting for a decision.</p>'}</section>
+<div class="foot"><span>Prepared from OmniOps AI. All figures on this page are invented sample data.</span><span>Saving counts only when confirmed against billing by someone other than the owner. Targets and verified savings are never added together.</span></div>
+</div></body></html>`;
+  },
+  /* Opens the pack in a new window and also saves it as a file (BRD-003). */
+  exportPack(){
+    const html=this.html(),url=URL.createObjectURL(new Blob([html],{type:'text/html'})),w=window.open(url,'_blank');
+    download('omniops-board-pack-'+TODAYISO+'.html',html,'text/html');
+    toast(w?'Board pack opened in a new window and downloaded.':'Your browser blocked the new window. The board pack was downloaded instead.');
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }
+};
+
+const A9={
+  'brd9-export':()=>BRD9.exportPack(),
+  'dig9-preview':()=>DIG9.preview(),
+  'dig9-go':t=>{closeOverlay();go(t.dataset.id)}
+};
+
+/* ===== pages10.js ===== */
+/* Release 1.1: People and Teams (PPL-001..014, TEAM-001..016 in docs/prd/_fragment-people-teams.md).
+   OmniOps is meant to be the reconciled source of truth for people, teams and service health, with the source and the last sync shown
+   beside every fact. Every person, team and figure here is invented SAMPLE data. Work facts only: name, email, title, manager, team,
+   city and status (PPL-002). Pure rules mirror packages/domain/src/teams.ts (tested there). Names are prefixed PPL10 / TEAM10. */
+
+/* ---------- pure rules: mirror packages/domain/src/teams.ts ---------- */
+const TEAM10_FIELDS=['name','leadId','memberIds','costCentre','parentTeamId'];
+const TEAM10_FIELD_L={name:'Name',leadId:'Lead',memberIds:'Members',costCentre:'Cost centre',parentTeamId:'Parent team'};
+const TEAM10_KINDS=['team-without-lead','single-member-team','member-left','member-not-in-directory','duplicate-teams','person-on-many-teams','no-on-call','team-without-systems','team-missing-in-source','field-disagreement'];
+const TEAM10_KIND_L={
+ 'team-without-lead':['No lead','A team nobody leads.'],
+ 'single-member-team':['One member','Nobody can cover for the only member.'],
+ 'member-left':['Member has left','Still on a team after leaving the directory.'],
+ 'member-not-in-directory':['Member not in directory','An id the identity provider does not know.'],
+ 'duplicate-teams':['Looks like a duplicate','Two teams share at least 80% of their members.'],
+ 'person-on-many-teams':['On 3 or more teams','Check the person is not over-counted.'],
+ 'no-on-call':['No on-call cover','The team owns systems and none has an on-call rota.'],
+ 'team-without-systems':['Owns no systems','A team that owns nothing is easy to forget.'],
+ 'team-missing-in-source':['Missing in a source','Present in one source and absent from another.'],
+ 'field-disagreement':['Sources disagree','Lead, members or cost centre differ between sources.']
+};
+const TEAM10_FIX={'team-without-lead':'Assign lead','single-member-team':'Confirm as intended','member-left':'Remove from team','member-not-in-directory':'Remove from team','duplicate-teams':'Merge teams','person-on-many-teams':'Confirm as intended','no-on-call':'Add on-call link','team-without-systems':'Confirm as intended','team-missing-in-source':'Propose merged record','field-disagreement':'Propose merged record'};
+const TEAM10_PREC={name:['Service catalog','Directory group','Microsoft Teams','GitHub'],leadId:['Directory group','Service catalog','Microsoft Teams','GitHub'],memberIds:['Directory group','Microsoft Teams','GitHub','Service catalog'],costCentre:['Service catalog','Directory group'],parentTeamId:['Service catalog','Directory group']};
+const t10norm=s=>String(s).trim().toLowerCase();
+const t10uniq=a=>[...new Set(a)];
+const t10sorted=a=>t10uniq(a).sort();
+const t10same=(a,b)=>{const x=t10sorted(a),y=t10sorted(b);return x.length===y.length&&x.every((v,i)=>v===y[i])};
+const t10all=t=>t10uniq(t.leadId?[t.leadId,...t.memberIds]:t.memberIds);
+function team10Overlap(a,b){const x=new Set(a),y=new Set(b);if(!x.size||!y.size)return 0;let n=0;for(const v of x)if(y.has(v))n++;return n/(x.size+y.size-n)}
+const t10show=v=>v==null||v===''?'Unknown':Array.isArray(v)?`${v.length} members`:String(v);
+function team10Health(teams,people,systems,sources){
+ const out=[],byId=new Map(people.map(p=>[p.id,p])),add=(f,key)=>out.push({...f,id:`${f.kind}:${key}`});
+ for(const t of teams){
+  if(!t.leadId)add({kind:'team-without-lead',teamIds:[t.id],detail:`${t.name} has no lead.`},t.id);
+  if(t.memberIds.length===1)add({kind:'single-member-team',teamIds:[t.id],detail:`${t.name} has one member, so nobody can cover for them.`},t.id);
+  for(const pid of t10all(t)){const p=byId.get(pid);
+   if(!p)add({kind:'member-not-in-directory',teamIds:[t.id],personId:pid,detail:`${pid} is on ${t.name} but is not in the directory.`},`${t.id}:${pid}`);
+   else if(p.status==='left')add({kind:'member-left',teamIds:[t.id],personId:pid,detail:`${p.name} has left the directory but is still on ${t.name}.`},`${t.id}:${pid}`)}
+  const mine=systems.filter(s=>s.teamId===t.id);
+  if(!mine.length)add({kind:'team-without-systems',teamIds:[t.id],detail:`${t.name} owns no systems.`},t.id);
+  else if(!mine.some(s=>s.onCall===true)&&mine.some(s=>s.onCall===false))add({kind:'no-on-call',teamIds:[t.id],detail:`${t.name} owns ${mine.length} system${mine.length===1?'':'s'} and none has on-call cover.`},t.id);
+ }
+ const sorted=[...teams].sort((a,b)=>a.id.localeCompare(b.id));
+ for(let i=0;i<sorted.length;i++)for(let j=i+1;j<sorted.length;j++){const a=sorted[i],b=sorted[j],o=team10Overlap(t10all(a),t10all(b));
+  if(o>=0.8)add({kind:'duplicate-teams',teamIds:[a.id,b.id],detail:`${a.name} and ${b.name} share ${Math.round(o*100)}% of their members.`},`${a.id}:${b.id}`)}
+ const count=new Map();for(const t of teams)for(const pid of t10all(t))count.set(pid,[...(count.get(pid)||[]),t.id]);
+ for(const [pid,ids] of [...count].sort((a,b)=>a[0].localeCompare(b[0])))if(ids.length>=3){const p=byId.get(pid);add({kind:'person-on-many-teams',teamIds:ids.slice().sort(),personId:pid,detail:`${p?p.name:pid} is on ${ids.length} teams.`},pid)}
+ const live=sources.filter(s=>s.teams.length>0),keys=new Map();
+ const keyOf=st=>{const t=teams.find(x=>(st.teamId!==undefined&&x.id===st.teamId)||t10norm(x.name)===t10norm(st.name));return t?'t:'+t.id:'n:'+t10norm(st.name)};
+ for(const s of live)for(const st of s.teams){const k=keyOf(st),hit=teams.find(x=>'t:'+x.id===k),e=keys.get(k)||{label:hit?hit.name:st.name,teamId:hit?hit.id:null,seen:new Map()};e.seen.set(s.source,st);keys.set(k,e)}
+ for(const [k,e] of [...keys].sort((a,b)=>a[0].localeCompare(b[0]))){
+  const absent=live.filter(s=>!e.seen.has(s.source)).map(s=>s.source),present=[...e.seen.keys()];
+  if(absent.length)add({kind:'team-missing-in-source',teamIds:e.teamId?[e.teamId]:[],sources:absent,detail:`${e.label} is in ${present.join(', ')} but missing from ${absent.join(', ')}.`},k);
+  for(const f of ['leadId','memberIds','costCentre']){
+   const v=[...e.seen].filter(([,st])=>st[f]!==undefined).map(([source,st])=>({source,value:st[f]}));
+   if(v.length<2)continue;const first=v[0].value;
+   if(v.some(x=>f==='memberIds'?!t10same(first,x.value):(x.value==null?null:x.value)!==(first==null?null:first)))
+    add({kind:'field-disagreement',teamIds:e.teamId?[e.teamId]:[],field:f,sources:v.map(x=>x.source),detail:`${e.label}: ${f==='memberIds'?'members':f==='leadId'?'lead':'cost centre'} differs. ${v.map(x=>`${x.source} says ${t10show(x.value)}`).join('; ')}.`},`${k}:${f}`)}
+ }
+ const ord=new Map(TEAM10_KINDS.map((k,i)=>[k,i]));
+ return out.sort((a,b)=>(ord.get(a.kind)-ord.get(b.kind))||a.id.localeCompare(b.id));
+}
+const t10clone=v=>Array.isArray(v)?[...v].sort():v;
+const t10sameVal=(a,b)=>Array.isArray(a)&&Array.isArray(b)?t10same(a,b):(a==null?null:a)===(b==null?null:b);
+function team10Propose(current,obs,prec=TEAM10_PREC){
+ const record={...current,memberIds:[...current.memberIds],sources:{...current.sources}},differences=[],changedFields=[];
+ for(const f of TEAM10_FIELDS){
+  const seen=obs.filter(o=>o[f]!==undefined);if(!seen.length)continue;
+  const rank=s=>{const i=prec[f].indexOf(s);return i<0?prec[f].length:i};
+  const best=[...seen].sort((a,b)=>rank(a.source)-rank(b.source)||b.observedAt.localeCompare(a.observedAt)||a.source.localeCompare(b.source))[0];
+  const chosen=t10clone(best[f]),cur=t10clone(current[f]);
+  const values=[{source:'OmniOps record',value:cur},...seen.map(o=>({source:o.source,value:t10clone(o[f])}))];
+  const distinct=values.some(v=>!t10sameVal(v.value,values[0].value)),changes=!t10sameVal(chosen,cur);
+  if(distinct)differences.push({field:f,values,chosen,chosenFrom:best.source,changes});
+  if(changes){changedFields.push(f);record[f]=chosen}
+  if(changes||!current.sources[f])record.sources[f]={source:best.source,observedAt:best.observedAt};
+ }
+ return {record,differences,changedFields};
+}
+function team10Due(team,last,today,days=30){
+ const dn=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)?Date.parse(s+'T00:00:00Z')/864e5:NaN;
+ const since=last==null?NaN:dn(today)-dn(String(last).slice(0,10));
+ if(!Number.isFinite(since))return {teamId:team.id,due:true,overdue:true,daysSince:null,daysOverdue:0};
+ return {teamId:team.id,due:since>=days,overdue:since>days,daysSince:since,daysOverdue:Math.max(0,since-days)};
+}
+
+/* ---------- sample data: people (work facts only) ---------- */
+const PPL10_SRC={idp:'Identity provider (Entra ID)',grp:'Directory group',gh:'GitHub',cat:'Service catalog',pd:'PagerDuty',omni:'OmniOps'};
+const PPL10_SYNC={idp:'Dec 8, 06:00',grp:'Dec 8, 06:00',gh:'Dec 6, 22:10 (behind schedule)',cat:'Dec 8, 05:30',pd:'Dec 8, 06:15',omni:'Live'};
+/* id, name, title, manager, primary team, city, status */
+const PPL10=[
+ ['maya','Maya Fischer','Chief technology officer',null,'Engineering','London','active'],
+ ['elena','Elena Rossi','Head of governance','maya','Governance','London','active'],
+ ['farid','Farid Haddad','Technology risk','elena','Governance','London','active'],
+ ['dara','Dara Mensah','Engineering manager','maya','Engineering','London','active'],
+ ['chen','Chen Wu','Platform engineer','dara','Platform','London','active'],
+ ['aisha','Aisha Khan','Service owner, Checkout','chen','Platform','Austin','active'],
+ ['ben','Ben Ortiz','SRE, Payments','dara','Payments','Berlin','active'],
+ ['priya','Priya Nair','Payments engineer','ben','Payments','Berlin','active'],
+ ['marco','Marco Dias','Payments engineer','ben','Payments','Lisbon','active'],
+ ['ines','Ines Garcia','Billing engineer','ben','Payments','Lisbon','active'],
+ ['sofia','Sofia Lindqvist','Identity lead','dara','Identity','Toronto','active'],
+ ['tom','Tom Walsh','Platform engineer','chen','Platform','Austin','left'],
+ ['omar','Omar Rahman','Platform engineer','chen','Platform','Toronto','active'],
+ ['lena','Lena Vogel','Data lead','dara','Data','Berlin','active'],
+ ['nina','Nina Okafor','Data engineer','lena','Data','Berlin','active'],
+ ['kofi','Kofi Boateng','Data engineer','lena','Data','London','active'],
+ ['raj','Raj Patel','Analytics lead','dara','Analytics','Leeds','active'],
+ ['mei','Mei Zhang','Analytics engineer','raj','Analytics','Leeds','active'],
+ ['sam','Sam Reyes','BI developer','raj','Analytics',null,'active'],
+ ['yuki','Yuki Tanaka','ML lead','dara','ML','Tokyo','active'],
+ ['leo','Leo Marchetti','ML engineer','yuki','ML','Berlin','active'],
+ ['anya','Anya Volkov','ML engineer','yuki','ML','London','left'],
+ ['hugo','Hugo Brandt','Infrastructure lead','dara','Infrastructure','Leeds','active'],
+ ['jonas','Jonas Eriksen','Infrastructure engineer','hugo','Infrastructure','Lisbon','active'],
+ ['fatima','Fatima Zahra','Infrastructure engineer','hugo','Infrastructure','Toronto','active'],
+ ['gabe','Gabe Lewis','Platform operations engineer','hugo','Platform Ops','Leeds','active'],
+ ['ruth','Ruth Adler','Platform engineer','chen','Platform','London','active'],
+ ['victor','Victor Hale','SRE, Platform','chen','Platform','Austin','active'],
+ ['elif','Elif Demir','QA engineer','dara','Engineering','Berlin','active'],
+ ['noah','Noah Becker','Contract engineer','dara','Engineering','Leeds','left'],
+ ['zoe','Zoe Park','Engineer','dara','Engineering','London','on-leave']
+].map(r=>({id:r[0],name:r[1],email:r[1].toLowerCase().replace(/[^a-z ]/g,'').replace(/ /g,'.')+'@acme.example',title:r[2],managerId:r[3],team:r[4],city:r[5],status:r[6]}));
+/* known gaps in the source (shown as Unknown, never as blank or zero) */
+PPL10.find(p=>p.id==='ruth').title=null;
+PPL10.find(p=>p.id==='victor').managerId=null;
+const PPL10_PD_ON=['chen','omar','priya','marco','ben','lena','sofia','tom','victor','yuki','jonas'];   /* on a PagerDuty rota */
+const PPL10_PD_IN=[...PPL10_PD_ON,'aisha','ines','nina','kofi','raj','mei','leo','hugo','fatima','gabe','ruth','dara']; /* in PagerDuty at all */
+const ppl10=id=>PPL10.find(p=>p.id===id)||null;
+const ppl10Name=id=>{const p=ppl10(id);return p?p.name:id+' (not in directory)'};
+const ppl10Short=p=>p.name.split(' ')[0]+' '+p.name.split(' ').slice(-1)[0][0]+'.';
+const ppl10Unk=()=>pill('unk','Unknown');
+const PPL10_ST={active:['good','Active'],'on-leave':['info','On leave'],left:['crit','Left']};
+const ppl10Pill=s=>pill(...PPL10_ST[s]);
+const ppl10Level=p=>{const u=USERS.find(x=>x.id===p.id);return u?u.role:'L1'};
+const ppl10Roles=p=>{const u=USERS.find(x=>x.id===p.id);return u?[...rolesOf(u)]:[]};
+const ppl10Chain=p=>{const out=[],seen=new Set([p.id]);let m=p.managerId&&ppl10(p.managerId);while(m&&!seen.has(m.id)){out.push(m);seen.add(m.id);m=m.managerId&&ppl10(m.managerId)}return out};
+const ppl10Owns=p=>SYSTEMS.filter(s=>s.owner===ppl10Short(p));
+const ppl10Inis=p=>D.initiatives.filter(i=>i.ownerId===p.id&&i.status!=='verified'&&i.status!=='cancelled');
+const ppl10TeamsOf=id=>D.teams.filter(t=>t10all(t).includes(id));
+
+/* ---------- sample data: teams, sources, confirmations ---------- */
+const TEAM10_IDS=Object.fromEntries(['Platform','Data','Payments','Analytics','ML','Identity','Engineering','Infrastructure','Platform Ops','Governance'].map(n=>[n,'tm-'+n.toLowerCase().replace(/ /g,'-')]));
+(function(){
+ const prov=(f)=>({source:f==='costCentre'||f==='parentTeamId'?'Service catalog':'Directory group',observedAt:inDays(f==='costCentre'?0:-1)});
+ const mk=(name,lead,members,cc,parent)=>{const t={id:TEAM10_IDS[name],name,leadId:lead,memberIds:members,costCentre:cc,parentTeamId:parent?TEAM10_IDS[parent]:null,sources:{}};
+  TEAM10_FIELDS.forEach(f=>{if(f==='costCentre'&&cc==null)return;if(f==='leadId'&&lead==null)return;t.sources[f]=prov(f)});return t};
+ D.teams=[
+  mk('Engineering','dara',['dara','elif','noah','zoe'],'CC-1000',null),
+  mk('Platform','chen',['chen','aisha','tom','omar','ruth','victor','hugo'],'CC-1010','Engineering'),
+  mk('Payments','ben',['ben','priya','marco','ines'],'CC-1020','Engineering'),
+  mk('Identity','sofia',['sofia'],'CC-1030','Engineering'),
+  mk('Infrastructure','hugo',['hugo','jonas','fatima','gabe','chen'],'CC-1040','Engineering'),
+  mk('Data','lena',['lena','nina','kofi'],'CC-2040','Engineering'),
+  mk('Analytics',null,['raj','mei','sam'],'CC-2050','Data'),
+  mk('ML','yuki',['yuki','leo','anya'],null,'Data'),
+  mk('Platform Ops',null,['hugo','jonas','fatima','gabe'],'CC-1011','Platform'),
+  mk('Governance','elena',['elena','farid'],'CC-3000',null)
+ ];
+ const ids=n=>TEAM10_IDS[n],S1={source:'Directory group',observedAt:inDays(0)},S2={source:'GitHub',observedAt:inDays(-2)},S3={source:'Service catalog',observedAt:inDays(0)};
+ D.teamSources=[
+  {...S1,teams:D.teams.map(t=>({teamId:t.id,name:t.name,leadId:t.name==='Analytics'?'raj':t.leadId,memberIds:[...t.memberIds],costCentre:t.name==='ML'?'CC-2060':t.costCentre,parentTeamId:t.parentTeamId}))},
+  {...S2,teams:[
+   {name:'Engineering',memberIds:['dara','elif','zoe']},
+   {name:'Platform',leadId:'chen',memberIds:['chen','aisha','omar','victor','hugo','gabe']},
+   {name:'Payments',leadId:'ben',memberIds:['ben','priya','marco','ines']},
+   {name:'Infrastructure',leadId:'hugo',memberIds:['hugo','jonas','fatima','gabe','chen']},
+   {name:'Data',leadId:'lena',memberIds:['lena','nina','kofi']},
+   {name:'Analytics',leadId:'mei',memberIds:['raj','mei','sam']},
+   {name:'ML',leadId:'leo',memberIds:['yuki','leo']},
+   {name:'Platform Ops',memberIds:['hugo','jonas','fatima','gabe']}]},
+  {...S3,teams:[
+   {name:'Engineering',leadId:'dara',costCentre:'CC-1000'},
+   {name:'Platform',leadId:'chen',costCentre:'CC-1010',parentTeamId:ids('Engineering')},
+   {name:'Payments',leadId:'ben',costCentre:'CC-1020',parentTeamId:ids('Engineering')},
+   {name:'Identity',leadId:'sofia',costCentre:'CC-1030',parentTeamId:ids('Engineering')},
+   {name:'Infrastructure',leadId:'hugo',costCentre:'CC-1040',parentTeamId:ids('Engineering')},
+   {name:'Data',leadId:'lena',costCentre:'CC-2040',parentTeamId:ids('Engineering')},
+   {name:'Analytics',leadId:'raj',costCentre:'CC-2050',parentTeamId:ids('Data')},
+   {name:'ML',leadId:'yuki',costCentre:'CC-2060',parentTeamId:ids('Data')}]}
+ ];
+ const c=(n,by,d,result,note)=>({id:'tc-'+n,teamId:ids(n),by,at:inDays(d),result,note:note||''});
+ D.teamConfirmations=[c('Engineering','dara',-5,'confirmed'),c('Platform','chen',-12,'confirmed'),c('Data','lena',-29,'confirmed'),c('ML','yuki',-33,'corrected','Cost centre moved to CC-2060.'),c('Payments','ben',-41,'confirmed'),c('Governance','elena',-18,'confirmed')];
+})();
+D.teamAcks={};      /* finding id -> {by, at, note}: accepted as intended */
+D.teamOncall={};    /* team id -> {url, by, at}: on-call link added */
+const team10=id=>D.teams.find(t=>t.id===id)||null;
+const team10Of=name=>team10(TEAM10_IDS[name]);
+const team10Sys=t=>SYSTEMS.filter(s=>TEAM10_IDS[s.team]===t.id);
+const team10Systems=()=>SYSTEMS.map(s=>({id:s.id,name:s.name,teamId:TEAM10_IDS[s.team],onCall:s.facts.onCall?true:!!D.teamOncall[TEAM10_IDS[s.team]]}));
+const team10Findings=()=>team10Health(D.teams,PPL10,team10Systems(),D.teamSources);
+const team10Open=()=>team10Findings().filter(f=>!D.teamAcks[f.id]);
+const team10Sum=list=>({problems:list.length,teams:new Set(list.flatMap(f=>f.teamIds)).size});
+const team10Cost=t=>team10Sys(t).reduce((a,s)=>a+s.cost,0);
+const team10Last=t=>{const l=D.teamConfirmations.filter(c=>c.teamId===t.id).sort((a,b)=>b.at.localeCompare(a.at))[0];return l||null};
+const team10Conf=t=>{const l=team10Last(t);return {last:l,...team10Due(t,l?l.at:null,TODAYISO)}};
+const team10Depth=(t,seen=new Set())=>{if(!t.parentTeamId||seen.has(t.id))return 0;seen.add(t.id);const p=team10(t.parentTeamId);return p?1+team10Depth(p,seen):0};
+function team10Tree(){ /* depth-first, parents before children, alphabetical among siblings */
+ const out=[],kids=p=>D.teams.filter(t=>(t.parentTeamId||null)===p||(p===null&&t.parentTeamId&&!team10(t.parentTeamId))).sort((a,b)=>a.name.localeCompare(b.name));
+ const walkT=(p,seen)=>kids(p).forEach(t=>{if(seen.has(t.id))return;seen.add(t.id);out.push(t);walkT(t.id,seen)});walkT(null,new Set());return out;
+}
+const team10Tier=t=>{const l=team10Sys(t).filter(s=>s.tier<=1);return {n:l.length,meets:l.filter(s=>verdict(s)==='meets').length}};
+const team10Link=(tid,label)=>`<button class="rowlink" data-act="team10-open" data-id="${esc(tid)}">${esc(label)}</button>`;
+const pplLink=(id,label)=>ppl10(id)?`<button class="rowlink" data-act="ppl10-open" data-id="${esc(id)}">${esc(label||ppl10(id).name)}</button>`:esc(id+' (not in directory)');
+const ppl10GoAdmin=()=>btn('Open People and roles (Admin)',{act:'go',attrs:'data-go="admin"',sm:1,icon:'ext'});
+const t10fact=(v,src,extra)=>`${v}<span class="ppl10-src">${esc(PPL10_SRC[src])} · synced ${esc(PPL10_SYNC[src])}${extra?' · '+extra:''}</span>`;
+
+/* ======================================================================= People directory ======================================================================= */
+function ppl10Cols(){return [
+ {k:'name',h:'Person',v:p=>p.name,r:p=>`<b>${esc(p.name)}</b><div class="muted sm">${esc(p.email)}</div>`},
+ {k:'title',h:'Title',v:p=>p.title||'Unknown',s:p=>p.title,r:p=>p.title?esc(p.title):ppl10Unk()},
+ {k:'team',h:'Team',v:p=>p.team||'Unknown',s:p=>p.team,r:p=>p.team?esc(p.team):ppl10Unk()},
+ {k:'mgr',h:'Manager',v:p=>p.managerId?ppl10Name(p.managerId):'Unknown',s:p=>p.managerId&&ppl10Name(p.managerId),r:p=>p.managerId?esc(ppl10Name(p.managerId)):ppl10Unk()},
+ {k:'city',h:'City',v:p=>p.city||'Unknown',s:p=>p.city,r:p=>p.city?esc(p.city):ppl10Unk()},
+ {k:'level',h:'Level',v:p=>ppl10Level(p)},
+ {k:'status',h:'Status',v:p=>PPL10_ST[p.status][1],r:p=>ppl10Pill(p.status)+(p.status==='left'&&ppl10TeamsOf(p.id).length?`<div class="muted sm">Still on ${ppl10TeamsOf(p.id).length} ${plural(ppl10TeamsOf(p.id).length,'team')}</div>`:'')},
+ {k:'act',h:'',v:p=>'Open',r:p=>btn('Open',{act:'ppl10-open',id:p.id,sm:1})}
+]}
+pages.people=()=>{
+  const left=PPL10.filter(p=>p.status==='left'),stuck=left.filter(p=>ppl10TeamsOf(p.id).length),gaps=PPL10.filter(p=>!p.title||!p.managerId||!p.city).length;
+  return head({crumb:'People / People directory',answer:`${PPL10.length} people are in the directory${stuck.length?`, and ${stuck.length} who have left ${stuck.length===1?'is':'are'} still on a team`:''}.`,
+   sub:`Work facts only: name, email, title, manager, team, city and status. Each fact shows where it came from and when it last synced. A missing fact is shown as Unknown. Everyone in the directory can read OmniOps (viewer by default); levels and named roles are managed in Admin. <b>SAMPLE data.</b>`,
+   actions:ppl10GoAdmin()})
+  +ledger([
+   {l:'People in the directory',v:String(PPL10.length),n:`${PPL10.filter(p=>p.status==='active').length} active, ${PPL10.filter(p=>p.status==='on-leave').length} on leave, ${left.length} left`,viz:meter([{p:PPL10.filter(p=>p.status==='active').length/PPL10.length*100,c:'#1f8a4c'},{p:PPL10.filter(p=>p.status==='on-leave').length/PPL10.length*100,c:'#257de0'},{p:left.length/PPL10.length*100,c:'#c0392b'}],'Active, on leave and left')},
+   {l:'Left but still on a team',v:String(stuck.length),n:stuck.length?stuck.map(p=>p.name).join(', '):'None',go:'teamhealth'},
+   {l:'Facts missing',v:String(gaps),n:'People with an unknown title, manager or city'},
+   {l:'Source last synced',v:esc(PPL10_SYNC.idp),n:`${esc(PPL10_SRC.idp)}. GitHub is behind: ${esc(PPL10_SYNC.gh)}.`}])
+  +`<section class="panel" style="margin-top:22px"><div class="ph"><div><h3>Everyone</h3><p class="q">Search, sort and filter. Select a person for their work facts, with the source beside each one.</p></div></div>${dt('ppl10',{label:'People',cols:ppl10Cols(),rows:PPL10,exportName:'omniops-people-sample',attrs:p=>`data-act="ppl10-open" data-id="${esc(p.id)}"`})}</section>`
+  +`<section class="panel" style="margin-top:22px"><div class="ph"><div><h3>Where each fact comes from</h3><p class="q">OmniOps holds the reconciled view and always keeps the source. It does not replace these systems.</p></div><div class="acts">${btn('Export CSV',{act:'ppl10-export',id:'truth',sm:1,icon:'download'})}</div></div>${tbl({label:'Sources of truth',cols:PPL10_TRUTH_COLS.map(h=>({h})),rows:PPL10_TRUTH.map(r=>({cells:r.map(esc)}))})}</section>`;
+};
+const PPL10_TRUTH_COLS=['Fact','System of record','Last synced (sample)'];
+const PPL10_TRUTH=[['Person, email, title, manager, status, city','Identity provider (HR system optional)',PPL10_SYNC.idp],['Team membership','Directory groups, Microsoft Teams, GitHub or GitLab teams',PPL10_SYNC.grp+'; GitHub '+PPL10_SYNC.gh],['System ownership','Service catalog, CMDB, CODEOWNERS',PPL10_SYNC.cat],['On-call','PagerDuty',PPL10_SYNC.pd],['Cost allocation','Cloud tags and the service catalog cost centre',PPL10_SYNC.cat],['Level and named roles','OmniOps (granted, audited)',PPL10_SYNC.omni]];
+function ppl10Body(id){
+  const p=ppl10(id);if(!p)return '<p>This person is not in the directory.</p>';
+  const chain=ppl10Chain(p),teams=ppl10TeamsOf(p.id),owns=ppl10Owns(p),inis=ppl10Inis(p),roles=ppl10Roles(p),isU=USERS.some(u=>u.id===p.id);
+  const oncall=PPL10_PD_ON.includes(p.id)?['Yes, on a rota',pill('good','On-call')]:PPL10_PD_IN.includes(p.id)?['No, in PagerDuty but on no rota','']:null;
+  return (p.status==='left'?callout('crit',`<b>${esc(p.name)} has left the directory.</b> ${teams.length?`Still on ${teams.map(t=>esc(t.name)).join(', ')}.`:'No longer on any team.'} ${owns.length?`Still named owner of ${owns.map(s=>esc(s.name)).join(', ')}.`:''} ${PPL10_PD_ON.includes(p.id)?'Still on a PagerDuty rota.':''}`):'')
+   +kv([
+    ['Status',t10fact(ppl10Pill(p.status),'idp')],
+    ['Title',t10fact(p.title?esc(p.title):ppl10Unk(),'idp')],
+    ['Email',t10fact(esc(p.email),'idp')],
+    ['City',t10fact(p.city?esc(p.city):ppl10Unk(),'idp')],
+    ['Manager',t10fact(p.managerId?pplLink(p.managerId):ppl10Unk(),'idp')],
+    ['Manager chain',t10fact(chain.length?chain.map(m=>pplLink(m.id)+` <span class="muted sm">${esc(m.title||'Unknown title')}</span>`).join(' <span aria-hidden="true">›</span> '):(p.managerId?'Top of the chain':ppl10Unk()),'idp')],
+    ['Team',t10fact(teams.length?teams.map(t=>team10Link(t.id,t.name)+(t.leadId===p.id?' <span class="muted sm">(lead)</span>':'')).join(', '):ppl10Unk(),'grp',teams.length>2?`${teams.length} teams, check for over-counting`:'')],
+    ['Level',t10fact(esc(ppl10Level(p)),'omni',isU?'':'viewer by default')],
+    ['Named roles',t10fact(roles.length?roles.map(r=>`<span class="chip">${esc(ROLE_INFO[r]?ROLE_INFO[r][0]:r)}</span>`).join(' '):'None','omni')],
+    ['Owned systems',t10fact(owns.length?owns.map(s=>`${esc(s.name)} ${pill(s.tier===0?'crit':s.tier===1?'warn':'neutral',TIER_NAME[s.tier])}`).join('<br>'):'None on record','cat')],
+    ['On-call',oncall?t10fact(oncall[0]+' '+oncall[1],'pd'):t10fact(ppl10Unk()+' <span class="muted sm">Not in PagerDuty</span>','pd')],
+    ['Open initiatives owned',t10fact(inis.length?inis.map(i=>esc(i.title)+' <span class="muted sm">'+esc(INI_STATE[i.status][1])+'</span>').join('<br>'):'None','omni')]
+   ])
+   +`<div class="pacts" style="margin-top:14px">${ppl10GoAdmin()}</div><p class="sm muted" style="margin:10px 0 0">Work facts only. OmniOps holds no personal data beyond name, email, title, manager, team, city and status.</p>`;
+}
+
+/* ======================================================================= Teams ======================================================================= */
+function team10Rows(){const open=team10Open();return team10Tree().map(t=>({t,depth:team10Depth(t),sys:team10Sys(t),cost:team10Cost(t),tier:team10Tier(t),n:open.filter(f=>f.teamIds.includes(t.id)).length,conf:team10Conf(t)}))}
+function team10Cols(){return [
+ {k:'team',h:'Team',v:r=>r.t.name,r:r=>`<div class="tm10-ind" style="--d:${r.depth}">${team10Link(r.t.id,r.t.name)}${r.depth?`<span class="muted sm"> under ${esc((team10(r.t.parentTeamId)||{name:''}).name)}</span>`:''}</div>`},
+ {k:'lead',h:'Lead',v:r=>r.t.leadId?ppl10Name(r.t.leadId):'None',r:r=>r.t.leadId?esc(ppl10Name(r.t.leadId)):'<span class="urgent">No lead</span>'},
+ {k:'members',h:'Members',num:1,v:r=>r.t.memberIds.length},
+ {k:'cc',h:'Cost centre',v:r=>r.t.costCentre||'Unknown',s:r=>r.t.costCentre,r:r=>r.t.costCentre?esc(r.t.costCentre):ppl10Unk()},
+ {k:'sys',h:'Systems',num:1,v:r=>r.sys.length},
+ {k:'cost',h:'System cost a month',num:1,v:r=>r.cost,r:r=>r.sys.length?usdK(r.cost):'$0'},
+ {k:'tier',h:'Tier 0 and 1 meeting standard',v:r=>r.tier.n?`${r.tier.meets} of ${r.tier.n}`:'No Tier 0 or 1 systems',s:r=>r.tier.n?r.tier.meets/r.tier.n:null,r:r=>r.tier.n?`<div style="display:flex;gap:10px;align-items:center;min-width:150px"><div style="flex:1">${meter([{p:r.tier.meets/r.tier.n*100,c:'#1f8a4c'},{p:(r.tier.n-r.tier.meets)/r.tier.n*100,h:1}],`${r.t.name}: ${r.tier.meets} of ${r.tier.n} Tier 0 and 1 systems meet the standard`)}</div><b>${r.tier.meets}/${r.tier.n}</b></div>`:'<span class="muted sm">No Tier 0 or 1 systems</span>'},
+ {k:'prob',h:'Data problems',num:1,v:r=>r.n,r:r=>r.n?`<b class="urgent">${r.n}</b>`:'0'},
+ {k:'act',h:'',v:r=>'Open',r:r=>btn('Open',{act:'team10-open',id:r.t.id,sm:1})}
+]}
+pages.teams=()=>{
+  const rows=team10Rows(),sys=SYSTEMS,cost=sys.reduce((a,s)=>a+s.cost,0),bad=rows.filter(r=>r.n).length;
+  return head({crumb:'People / Teams',answer:`${rows.length} teams own ${sys.length} systems costing ${usdK(cost)} a month, and ${bad} of the teams ${bad===1?'has':'have'} a data problem to fix.`,
+   sub:`The organisation as the sources describe it, reconciled by OmniOps. Select a team to compare what the directory, GitHub and the service catalog say, and to propose one merged record. <b>SAMPLE data.</b>`,
+   actions:btn('Team data health',{act:'go',attrs:'data-go="teamhealth"',sm:1,icon:'ext'})+ppl10GoAdmin()})
+  +ledger([
+   {l:'Teams',v:String(rows.length),n:`${rows.filter(r=>!r.t.parentTeamId).length} at the top, the rest under a parent`},
+   {l:'Without a lead',v:String(rows.filter(r=>!r.t.leadId).length),n:rows.filter(r=>!r.t.leadId).map(r=>r.t.name).join(', ')||'None',go:'teamhealth'},
+   {l:'System cost a month',v:usdK(cost),n:'Summed from each team’s systems. Cloud spend by business unit is on FinOps.',go:'finops'},
+   {l:'Tier 0 meeting standard',v:`${tierRollup(sys)[0].meeting}/${tierRollup(sys)[0].systems}`,n:'Across all teams. Tier compliance has the detail.',go:'tiers'}])
+  +`<section class="panel" style="margin-top:22px"><div class="ph"><div><h3>Organisation structure</h3><p class="q">Parents come first, children are indented. Cost is the monthly cost of the systems the team owns. Select a team to open it.</p></div></div>${dt('team10',{label:'Teams',cols:team10Cols(),rows,exportName:'omniops-teams-sample',attrs:r=>`data-act="team10-open" data-id="${esc(r.t.id)}"`,size:25})}</section>`;
+};
+function team10Cell(f,v,t){ /* one source value, as text */
+  if(f==='leadId')return v==null?'None':ppl10Name(v);
+  if(f==='memberIds')return `${v.length} members`;
+  if(f==='parentTeamId')return v==null?'None':(team10(v)||{name:v}).name;
+  return v==null?'None':String(v);
+}
+function team10SrcTable(t){
+  const names=D.teamSources.map(s=>s.source),find=s=>s.teams.find(x=>(x.teamId&&x.teamId===t.id)||t10norm(x.name)===t10norm(t.name));
+  const fields=['leadId','memberIds','costCentre','parentTeamId'];
+  const cur=Object.fromEntries(fields.map(f=>[f,t[f]]));
+  const rows=fields.map(f=>{
+    const vals=D.teamSources.map(s=>{const st=find(s);return !st?{miss:'team'}:st[f]===undefined?{miss:'field'}:{v:st[f]}});
+    const known=[{v:cur[f]},...vals.filter(x=>!x.miss)],differs=known.some(x=>!t10sameVal(x.v,known[0].v));
+    const cellOf=x=>{if(x.miss==='team')return `<span class="muted">Not in this source</span>`;if(x.miss==='field')return ppl10Unk();
+      let h=esc(team10Cell(f,x.v,t));
+      if(f==='memberIds'&&!t10same(x.v,cur.memberIds)){const add=x.v.filter(i=>!cur.memberIds.includes(i)).map(i=>ppl10(i)?ppl10Short(ppl10(i)):i),miss=cur.memberIds.filter(i=>!x.v.includes(i)).map(i=>ppl10(i)?ppl10Short(ppl10(i)):i);
+       h+=`<div class="muted sm">${add.length?'Not on the record: '+esc(add.join(', ')):''}${add.length&&miss.length?'. ':''}${miss.length?'Missing here: '+esc(miss.join(', ')):''}</div>`}
+      return h;};
+    return {f,differs,cells:[`<b>${TEAM10_FIELD_L[f]}</b>`,esc(team10Cell(f,cur[f],t)),...vals.map(cellOf),differs?pill('warn','Differs'):pill('good','Agree')],text:[TEAM10_FIELD_L[f],team10Cell(f,cur[f],t),...vals.map(x=>x.miss?(x.miss==='team'?'Not in this source':'Unknown'):team10Cell(f,x.v,t)),differs?'Differs':'Agree']};
+  });
+  return {head:['Field','OmniOps record',...names,'Agreement'],rows,
+   html:tbl({label:`Sources compared for ${t.name}`,cols:['Field','OmniOps record',...names.map(n=>n+' (synced '+(D.teamSources.find(s=>s.source===n).observedAt)+')'),'Agreement'].map(h=>({h})),rows:rows.map(r=>({cells:r.cells}))})};
+}
+function team10Body(id){
+  const t=team10(id);if(!t)return '<p>This team no longer exists.</p>';
+  const open=team10Open().filter(f=>f.teamIds.includes(t.id)),sys=team10Sys(t),inis=D.initiatives.filter(i=>i.team===t.name),cf=team10Conf(t),ed=can('team.edit'),
+   pr=team10Propose(t,team10Obs(t)),tr=team10Tier(t);
+  const prov=f=>t.sources[f]?`${esc(t.sources[f].source)} · observed ${esc(t.sources[f].observedAt)}`:'No source on record';
+  return callout(open.length?'warn':'good',open.length?`<b>${open.length} data ${plural(open.length,'problem')}.</b> ${open.map(f=>esc(team10Detail(f))).join(' ')}`:'<b>No data problems found</b> for this team.')
+   +`<div class="pacts" style="margin:12px 0">${btn('Propose merged record',{act:'team10-propose',id:t.id,kind:'primary',icon:'refresh'})}${btn('Confirm or correct',{act:'team10-confirm',id:t.id,sm:0})}</div>`
+   +kv([
+    ['Lead',(t.leadId?pplLink(t.leadId):'<span class="urgent">No lead</span>')+`<span class="ppl10-src">${prov('leadId')}</span>`],
+    ['Parent team',(t.parentTeamId?team10Link(t.parentTeamId,(team10(t.parentTeamId)||{name:t.parentTeamId}).name):'None (top of the organisation)')+`<span class="ppl10-src">${prov('parentTeamId')}</span>`],
+    ['Cost centre',(t.costCentre?esc(t.costCentre):ppl10Unk())+`<span class="ppl10-src">${prov('costCentre')}</span>`],
+    ['Members',`${t.memberIds.length}<span class="ppl10-src">${prov('memberIds')}</span>`],
+    ['Systems owned',`${sys.length}${sys.length?` · ${usdK(team10Cost(t))} a month`:''}<span class="ppl10-src">${esc(PPL10_SRC.cat)} · synced ${esc(PPL10_SYNC.cat)}</span>`],
+    ['Tier 0 and 1',tr.n?`${tr.meets} of ${tr.n} meet their standard`:'No Tier 0 or 1 systems'],
+    ['On-call',(D.teamOncall[t.id]?`Link added by ${esc(uname(D.teamOncall[t.id].by))}: ${esc(D.teamOncall[t.id].url)}`:sys.some(s=>s.facts.onCall)?'At least one system has a rota':sys.length?'No system has a rota':'No systems')+`<span class="ppl10-src">${esc(PPL10_SRC.pd)} · synced ${esc(PPL10_SYNC.pd)}</span>`],
+    ['Monthly confirmation',cf.last?`${cf.overdue?pill('crit','Overdue by '+cf.daysOverdue+' days'):cf.due?pill('warn','Due now'):pill('good','Up to date')} <span class="muted sm">${esc(cf.last.result)} by ${esc(ppl10Name(cf.last.by))} on ${esc(cf.last.at)}</span>`:pill('warn','Never confirmed')]
+   ])
+   +`<h3 style="margin:16px 0 6px">Members</h3>`+tbl({label:`Members of ${t.name}`,cols:[{h:'Person'},{h:'Title'},{h:'Status'}],rows:t.memberIds.map(i=>{const p=ppl10(i);return {cells:[pplLink(i)+(t.leadId===i?' <span class="muted sm">(lead)</span>':''),p?(p.title?esc(p.title):ppl10Unk()):ppl10Unk(),p?ppl10Pill(p.status):pill('unk','Not in directory')]}})})
+   +`<h3 style="margin:16px 0 6px">Systems</h3>`+(sys.length?tbl({label:`Systems of ${t.name}`,cols:[{h:'System'},{h:'Tier'},{h:'On-call'},{h:'Standard'}],rows:sys.map(s=>{const v=verdict(s);return {cells:[`<b>${esc(s.name)}</b>`,esc(TIER_NAME[s.tier]),s.facts.onCall?pill('good','Has a rota'):pill('warn','No rota'),v==='meets'?pill('good','Meets'):v==='fails'?pill('crit','Fails'):pill('warn','Unproven')]}})}):'<p class="muted sm">This team owns no systems.</p>')
+   +`<h3 style="margin:16px 0 6px">Initiatives</h3>`+(inis.length?tbl({label:`Cost initiatives of ${t.name}`,cols:[{h:'Initiative'},{h:'Owner'},{h:'Status'}],rows:inis.map(i=>({cells:[esc(i.title),i.ownerId?esc(ppl10Name(i.ownerId)):'<span class="muted">Not handed out</span>',pill(...INI_STATE[i.status])]}))}):'<p class="muted sm">No initiatives for this team.</p>')
+   +`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0 6px"><h3 style="margin:0">Sources compared</h3>${btn('Export CSV',{act:'ppl10-export',id:'src:'+t.id,sm:1,icon:'download'})}</div><p class="sm muted" style="margin:0 0 8px">A value a source does not provide is Unknown, never a disagreement. ${pr.changedFields.length?`A merged record would change ${pr.changedFields.map(f=>TEAM10_FIELD_L[f].toLowerCase()).join(', ')}.`:'The merged record would not change anything.'}</p>`+team10SrcTable(t).html;
+}
+function team10Obs(t){ /* what each source says about this team, as observations for team10Propose */
+  return D.teamSources.flatMap(s=>{const st=s.teams.find(x=>(x.teamId&&x.teamId===t.id)||t10norm(x.name)===t10norm(t.name));if(!st)return [];
+   const o={source:s.source,observedAt:s.observedAt};['leadId','memberIds','costCentre','parentTeamId'].forEach(f=>{if(st[f]!==undefined)o[f]=st[f]});return [o]});
+}
+
+/* ======================================================================= Team data health ======================================================================= */
+const TEAM10S={kind:'all'};
+function team10FixBtn(f){
+  const label=TEAM10_FIX[f.kind],ed=can('team.edit'),t=team10(f.teamIds[0]);
+  const accept=['single-member-team','person-on-many-teams','team-without-systems'].includes(f.kind);
+  let dis=false,why='';
+  if(accept){const c=can('team.confirm',{t});if(!c.ok){dis=true;why=c.reason}}
+  else if(!ed.ok){dis=true;why=ed.reason}
+  else if(!t){dis=true;why='This team is not in OmniOps yet. Add it from the directory group first.'}
+  else if(f.kind==='duplicate-teams'){const b=team10(f.teamIds[1]);if(team10Sys(t).length&&b&&team10Sys(b).length){dis=true;why='Both teams own systems. Move the systems in the service catalog first, then merge.'}}
+  return btn(label,{act:'ppl10-fix',id:f.id,sm:1,kind:dis?'':'primary',dis,why});
+}
+const team10Detail=f=>f.field==='leadId'?f.detail.replace(/says ([a-z]+)/g,(m,i)=>'says '+(ppl10(i)?ppl10(i).name:i)):f.detail;
+function team10FindCols(){return [
+ {k:'type',h:'Problem',v:f=>TEAM10_KIND_L[f.kind][0],r:f=>`<b>${esc(TEAM10_KIND_L[f.kind][0])}</b>`},
+ {k:'team',h:'Team',v:f=>f.teamIds.map(i=>(team10(i)||{name:i}).name).join(', ')||'Not in OmniOps',r:f=>f.teamIds.length?f.teamIds.map(i=>team10Link(i,(team10(i)||{name:i}).name)).join(', '):'<span class="muted">Not in OmniOps</span>'},
+ {k:'what',h:'What we found',v:f=>team10Detail(f)},
+ {k:'status',h:'Status',v:f=>D.teamAcks[f.id]?'Confirmed as intended':'Open',r:f=>D.teamAcks[f.id]?pill('good','Confirmed as intended')+`<div class="muted sm">${esc(uname(D.teamAcks[f.id].by))}, ${esc(D.teamAcks[f.id].at)}</div>`:pill('warn','Open')},
+ {k:'fix',h:'Fix',v:f=>TEAM10_FIX[f.kind],r:f=>D.teamAcks[f.id]?'<span class="muted sm">Done</span>':team10FixBtn(f)}
+]}
+function team10ConfCols(){return [
+ {k:'team',h:'Team',v:r=>r.t.name,r:r=>team10Link(r.t.id,r.t.name)},
+ {k:'lead',h:'Lead',v:r=>r.t.leadId?ppl10Name(r.t.leadId):'None',r:r=>r.t.leadId?esc(ppl10Name(r.t.leadId)):'<span class="urgent">No lead</span>'},
+ {k:'last',h:'Last confirmed',v:r=>r.conf.last?r.conf.last.at:'Never',s:r=>r.conf.last&&r.conf.last.at,r:r=>r.conf.last?`${esc(r.conf.last.at)}<div class="muted sm">${esc(r.conf.last.result)} by ${esc(ppl10Name(r.conf.last.by))}</div>`:'<span class="muted">Never</span>'},
+ {k:'state',h:'State',v:r=>r.conf.overdue?'Overdue':r.conf.due?'Due now':'Up to date',s:r=>r.conf.daysSince==null?9999:r.conf.daysSince,r:r=>r.conf.overdue?pill('crit',r.conf.daysSince==null?'Overdue, never confirmed':`Overdue by ${r.conf.daysOverdue} ${plural(r.conf.daysOverdue,'day')}`):r.conf.due?pill('warn','Due now'):pill('good',`Up to date, ${30-r.conf.daysSince} ${plural(30-r.conf.daysSince,'day')} left`)},
+ {k:'act',h:'Action',v:r=>'Confirm',r:r=>{const c=can('team.confirm',{t:r.t});return `<div style="display:flex;gap:6px;flex-wrap:wrap">${btn('Confirm',{act:'team10-confirm',id:r.t.id,sm:1,kind:c.ok&&r.conf.due?'primary':'',dis:!c.ok,why:c.reason,attrs:'data-mode="confirm"'})}${btn('Correct',{act:'team10-confirm',id:r.t.id,sm:1,dis:!c.ok,why:c.reason,attrs:'data-mode="correct"'})}</div>`}}
+]}
+pages.teamhealth=()=>{
+  const all=team10Findings(),open=all.filter(f=>!D.teamAcks[f.id]),sm=team10Sum(open),acc=all.length-open.length;
+  const byKind=TEAM10_KINDS.map(k=>({k,n:open.filter(f=>f.kind===k).length,done:all.filter(f=>f.kind===k&&D.teamAcks[f.id]).length}));
+  const rows=D.teams.map(t=>({t,conf:team10Conf(t)})),due=rows.filter(r=>r.conf.due),over=rows.filter(r=>r.conf.overdue);
+  const mineT=rows.filter(r=>r.t.leadId===S.uid),shown=TEAM10S.kind==='all'?all:all.filter(f=>f.kind===TEAM10S.kind);
+  return head({crumb:'People / Team data health',answer:sm.problems?`${sm.problems} ${plural(sm.problems,'problem')} across ${sm.teams} ${plural(sm.teams,'team')}.`:'No team data problems found.',
+   sub:`OmniOps checks every team against the directory, GitHub and the service catalog. A source that has not reported is unknown, not a problem. Each problem has one fix; changes need L4 or above or a tenant administrator and are audited. <b>SAMPLE data.</b>`,
+   actions:btn('Export CSV',{act:'ppl10-export',id:'types',sm:1,icon:'download'})+ppl10GoAdmin()})
+  +ledger([
+   {l:'Open problems',v:String(sm.problems),n:`${sm.teams} of ${D.teams.length} teams affected${acc?`, ${acc} accepted as intended`:''}`,viz:meter([{p:D.teams.length?sm.teams/D.teams.length*100:0,c:'#c0392b'}],`${sm.teams} of ${D.teams.length} teams affected`)},
+   {l:'People who left, still on a team',v:String(open.filter(f=>f.kind==='member-left').length),n:'Remove them so counts and rotas are true'},
+   {l:'Confirmations due',v:String(due.length),n:`${over.length} overdue, ${D.teams.length-due.length} up to date`,viz:meter([{p:rows.length?(rows.length-due.length)/rows.length*100:0,c:'#1f8a4c'},{p:rows.length?(due.length-over.length)/rows.length*100:0,c:'#e0a526'},{p:rows.length?over.length/rows.length*100:0,c:'#c0392b'}],'Teams up to date, due and overdue')},
+   {l:'Sources',v:String(D.teamSources.length),n:D.teamSources.map(s=>s.source).join(', ')}])
+  +`<section class="panel" style="margin-top:22px"><div class="ph"><div><h3>Problems by type</h3><p class="q">Select a type to filter the list below.</p></div></div>${tbl({label:'Team problems by type',cols:[{h:'Type'},{h:'What it means'},{h:'Open',num:1},{h:'Share'},{h:''}],rows:byKind.map(b=>({cells:[`<b>${esc(TEAM10_KIND_L[b.k][0])}</b>`,esc(TEAM10_KIND_L[b.k][1]),String(b.n),`<div style="min-width:90px">${meter([{p:sm.problems?b.n/sm.problems*100:0,c:b.n?'#c0392b':'#9aa3ad'}],`${b.n} of ${sm.problems} open problems`)}</div>`,btn(TEAM10S.kind===b.k?'Showing':'Show',{act:'ppl10-kind',id:b.k,sm:1})]}))})}</section>`
+  +`<section class="panel" style="margin-top:22px"><div class="ph"><div><h3>Problems and fixes</h3><p class="q">${TEAM10S.kind==='all'?'All types.':`Only “${esc(TEAM10_KIND_L[TEAM10S.kind][0])}”.`} ${TEAM10S.kind==='all'?'':btn('Show all types',{act:'ppl10-kind',id:'all',sm:1,kind:'ghost'})}</p></div></div>${dt('team10f',{label:'Team data problems',cols:team10FindCols(),rows:shown,exportName:'omniops-team-problems-sample'})}</section>`
+  +`<section class="panel" style="margin-top:22px"><div class="ph"><div><h3>Confirm your team</h3><p class="q">Once a month each team lead confirms the team is right: who leads it, who is on it and its cost centre. A team not confirmed for more than 30 days is overdue.</p></div></div>`
+  +(mineT.length?mineT.map(r=>`<div class="li" style="align-items:flex-start"><div><b>${esc(r.t.name)}</b><div class="muted sm">${r.conf.last?`Last ${esc(r.conf.last.result)} on ${esc(r.conf.last.at)}`:'Never confirmed'} · ${r.t.memberIds.length} members · ${esc(r.t.costCentre||'cost centre unknown')}</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${r.conf.overdue?pill('crit','Overdue'):r.conf.due?pill('warn','Due now'):pill('good','Up to date')}${btn('Confirm',{act:'team10-confirm',id:r.t.id,sm:1,kind:r.conf.due?'primary':'',attrs:'data-mode="confirm"'})}${btn('Correct',{act:'team10-confirm',id:r.t.id,sm:1,attrs:'data-mode="correct"'})}</div></div>`).join(''):callout('plain',`${esc(me().name)} does not lead a team, so nothing is waiting for you. L4 and above can confirm any team below.`))
+  +`<div style="height:12px"></div>${dt('team10c',{label:'Team confirmations',cols:team10ConfCols(),rows,exportName:'omniops-team-confirmations-sample'})}</section>`;
+};
+
+/* ---------- actions ---------- */
+const ppl10Audit=(action,target,note)=>audit(uname(S.uid),action,target,note);
+const ppl10TeamOpts=t=>t.memberIds.filter(i=>ppl10(i)&&ppl10(i).status!=='left').map(i=>[i,ppl10(i).name]);
+function team10ProposeDialog(t){
+  const pr=team10Propose(t,team10Obs(t)),ed=can('team.edit');
+  const body=()=>(pr.differences.length?callout(pr.changedFields.length?'warn':'plain',pr.changedFields.length?`<b>Approving changes ${pr.changedFields.length} ${plural(pr.changedFields.length,'field')}:</b> ${pr.changedFields.map(f=>TEAM10_FIELD_L[f].toLowerCase()).join(', ')}. Nothing is applied until you approve.`:'<b>The merged record would not change anything.</b> The sources differ from each other, but the record already holds the preferred value.'):callout('good','<b>The sources agree with the record.</b> There is nothing to merge.'))
+   +(pr.differences.length?tbl({label:'Differences between sources',cols:[{h:'Field'},{h:'What each says'},{h:'Proposed'},{h:'Why'},{h:'Change'}],rows:pr.differences.map(d=>({cells:[`<b>${esc(TEAM10_FIELD_L[d.field])}</b>`,d.values.map(v=>`${esc(v.source)}: ${esc(team10Cell(d.field,v.value,t))}`).join('<br>'),`<b>${esc(team10Cell(d.field,d.chosen,t))}</b>`,`${esc(d.chosenFrom)} is the preferred source for this field.`,d.changes?pill('warn','Changes'):pill('neutral','No change')]}))}):'')
+   +`<p class="sm muted" style="margin:12px 0 0">${ed.ok?'You can approve this. The change is audited and the source is recorded on each field.':esc(ed.reason)}</p>`;
+  dialog(`Propose merged record: ${t.name}`,body,[{label:'Close'},{label:'Approve merged record',kind:'primary',onClick:()=>{
+    const p=can('team.edit');if(!p.ok){toast(p.reason);return false}
+    const live=team10(t.id),np=team10Propose(live,team10Obs(live));
+    if(!np.changedFields.length){toast('Nothing to apply: the record already holds the preferred values.');return false}
+    D.teams[D.teams.indexOf(live)]=np.record;
+    ppl10Audit('Team record merged from sources',live.name,np.changedFields.map(f=>TEAM10_FIELD_L[f]).join(', '));
+    render();toast(`${live.name} updated: ${np.changedFields.map(f=>TEAM10_FIELD_L[f].toLowerCase()).join(', ')}.`)}}]);
+}
+function team10ConfirmDialog(t,mode){
+  const c=can('team.confirm',{t});if(!c.ok){toast(c.reason);return}
+  const today=TODAYISO,log=(result,note)=>{D.teamConfirmations.push({id:'tc-'+Date.now().toString(36),teamId:t.id,by:S.uid,at:today,result,note:note||''});ppl10Audit(result==='confirmed'?'Team confirmed':'Team corrected',t.name,note||'')};
+  if(mode==='correct')return formDialog({title:`Correct ${t.name}`,intro:`<p class="sm muted" style="margin:0 0 14px">Change what is wrong. The correction is applied, audited and recorded as your monthly confirmation. To add or remove members, say so below: membership is changed in the directory group.</p>`,
+   fields:[{id:'l',label:'Lead',type:'select',options:[['',t.leadId?'Keep '+ppl10Name(t.leadId):'No lead (unknown)'],...ppl10TeamOpts(t)]},{id:'c',label:'Cost centre',type:'text',val:t.costCentre||'',hint:'Leave as it is if it is right.'},{id:'n',label:'What was wrong',required:'Say what you corrected so the change can be traced.',ph:'For example: Tom has left; Gabe Lewis joined as lead of ops.'}],confirm:'Save correction',
+   onSubmit:v=>{const live=team10(t.id),ch=[];
+    if(v.l&&v.l!==live.leadId){live.leadId=v.l;live.sources.leadId={source:'Team lead correction',observedAt:today};ch.push('lead '+ppl10Name(v.l))}
+    if(v.c&&v.c!==(live.costCentre||'')){live.costCentre=v.c;live.sources.costCentre={source:'Team lead correction',observedAt:today};ch.push('cost centre '+v.c)}
+    log('corrected',`${ch.length?ch.join(', ')+'. ':'No field changed. '}${v.n}`);render();toast(`${live.name}: correction saved${ch.length?' ('+ch.join(', ')+')':''}.`)}});
+  dialog(`Confirm ${t.name}`,()=>`<p class="sm muted" style="margin:0 0 12px">Confirm this is right today. It counts for 30 days.</p>${kv([['Lead',t.leadId?esc(ppl10Name(t.leadId)):'No lead'],['Members',String(t.memberIds.length)],['Cost centre',t.costCentre?esc(t.costCentre):'Unknown'],['Systems',String(team10Sys(t).length)]])}${team10Open().filter(f=>f.teamIds.includes(t.id)).length?callout('warn','This team still has open data problems. Confirm it anyway only if the record is right.'):''}`,
+   [{label:'Cancel'},{label:'Confirm team',kind:'primary',onClick:()=>{const p=can('team.confirm',{t});if(!p.ok){toast(p.reason);return false}log('confirmed','');render();toast(`${t.name} confirmed for 30 days.`)}}]);
+}
+function ppl10Fix(f){
+  const t=team10(f.teamIds[0]);
+  if(['single-member-team','person-on-many-teams','team-without-systems'].includes(f.kind)){
+    const c=can('team.confirm',{t});if(!c.ok){toast(c.reason);return}
+    return formDialog({title:`Confirm as intended: ${TEAM10_KIND_L[f.kind][0]}`,intro:`<p class="sm muted" style="margin:0 0 14px">${esc(f.detail)} Confirming records that this is on purpose. It is audited and the problem leaves the open count.</p>`,fields:[{id:'n',label:'Why is this right?',required:'Say why this is intended.'}],confirm:'Confirm as intended',
+     onSubmit:v=>{D.teamAcks[f.id]={by:S.uid,at:TODAYISO,note:v.n};ppl10Audit('Team problem confirmed as intended',(t||{name:f.id}).name,`${TEAM10_KIND_L[f.kind][0]}: ${v.n}`);render();toast('Confirmed as intended.')}});
+  }
+  const ed=can('team.edit');if(!ed.ok){toast(ed.reason);return}
+  if(f.kind==='team-missing-in-source'||f.kind==='field-disagreement'){if(!t){toast('This team is not in OmniOps yet.');return}return team10ProposeDialog(t)}
+  if(f.kind==='team-without-lead'){
+    const dirLead=(D.teamSources[0].teams.find(x=>x.teamId===t.id)||{}).leadId,opts=ppl10TeamOpts(t);
+    if(!opts.length){toast('This team has no active member to lead it. Add a member in the directory group first.');return}
+    return formDialog({title:`Assign a lead for ${t.name}`,intro:`<p class="sm muted" style="margin:0 0 14px">Pick an active member. ${dirLead?`The directory group says ${esc(ppl10Name(dirLead))}.`:'No source names a lead.'}</p>`,fields:[{id:'l',label:'Lead',type:'select',options:opts,val:dirLead||''}],confirm:'Assign lead',
+     onSubmit:v=>{t.leadId=v.l;t.sources.leadId={source:'OmniOps (assigned)',observedAt:TODAYISO};ppl10Audit('Team lead assigned',t.name,ppl10Name(v.l));render();toast(`${ppl10Name(v.l)} now leads ${t.name}.`)}});
+  }
+  if(f.kind==='member-left'||f.kind==='member-not-in-directory'){
+    const who=ppl10Name(f.personId);
+    return dialog(`Remove ${who} from ${t.name}?`,()=>`<p>${esc(f.detail)} They are removed from this team's member list only. ${t.leadId===f.personId?'<b>They are also the lead, so the team will have no lead until you assign one.</b>':''} Directory access is already handled by the identity provider.</p>`,[{label:'Keep'},{label:'Remove from team',kind:'primary',onClick:()=>{const p=can('team.edit');if(!p.ok){toast(p.reason);return false}
+     t.memberIds=t.memberIds.filter(i=>i!==f.personId);if(t.leadId===f.personId)t.leadId=null;t.sources.memberIds={source:'OmniOps (edited)',observedAt:TODAYISO};ppl10Audit('Removed from team',t.name,who);render();toast(`${who} removed from ${t.name}.`)}}]);
+  }
+  if(f.kind==='duplicate-teams'){
+    const a=team10(f.teamIds[0]),b=team10(f.teamIds[1]);if(!a||!b){toast('One of these teams no longer exists.');return}
+    const sa=team10Sys(a).length,sb=team10Sys(b).length;if(sa&&sb){toast('Both teams own systems. Move the systems in the service catalog first.');return}
+    const opts=sa?[[a.id,a.name]]:sb?[[b.id,b.name]]:[[a.id,a.name],[b.id,b.name]];
+    return formDialog({title:`Merge ${a.name} and ${b.name}`,intro:`<p class="sm muted" style="margin:0 0 14px">${esc(f.detail)} Members are combined into the team you keep, children move under it, and the other record is removed. ${sa||sb?'Only the team that owns systems can be kept.':''}</p>`,fields:[{id:'k',label:'Team to keep',type:'select',options:opts}],confirm:'Merge teams',
+     onSubmit:v=>{const keep=team10(v.k),gone=keep===a?b:a;keep.memberIds=t10uniq([...keep.memberIds,...gone.memberIds]);if(!keep.leadId&&gone.leadId)keep.leadId=gone.leadId;keep.sources.memberIds={source:'OmniOps (merged)',observedAt:TODAYISO};
+      D.teams.forEach(x=>{if(x.parentTeamId===gone.id)x.parentTeamId=keep.id});D.teams=D.teams.filter(x=>x!==gone);
+      ppl10Audit('Teams merged',keep.name,`${gone.name} merged into ${keep.name}`);render();toast(`${gone.name} merged into ${keep.name}.`)}});
+  }
+  if(f.kind==='no-on-call'){
+    return formDialog({title:`Add an on-call link for ${t.name}`,intro:`<p class="sm muted" style="margin:0 0 14px">Paste the PagerDuty schedule for this team. OmniOps records the link and treats the team as covered. Tier compliance updates when the service catalog next syncs.</p>`,fields:[{id:'u',label:'PagerDuty schedule link',type:'text',ph:'https://acme.pagerduty.example/schedules/...',required:'Enter the schedule link.'}],confirm:'Add link',
+     onSubmit:v=>{if(!/^https:\/\/\S+$/.test(v.u)){toast('Enter a link that starts with https://');return false}D.teamOncall[t.id]={url:v.u,by:S.uid,at:TODAYISO};ppl10Audit('On-call link added',t.name,v.u);render();toast(`On-call link added for ${t.name}.`)}});
+  }
+}
+const ppl10Csv=(name,rows)=>{download(name+'.csv',csv([['Note','SAMPLE data. Invented for the prototype.'],...rows]));ppl10Audit('Exported CSV',name,'Sample data');toast('Downloaded '+name+'.csv')};
+const A10={
+ 'ppl10-open':t=>drawer('Person: '+(ppl10(t.dataset.id)||{name:'Unknown'}).name,()=>ppl10Body(t.dataset.id)),
+ 'team10-open':t=>drawer('Team: '+(team10(t.dataset.id)||{name:'Unknown'}).name,()=>team10Body(t.dataset.id)),
+ 'team10-propose':t=>{const x=team10(t.dataset.id);if(x)team10ProposeDialog(x)},
+ 'team10-confirm':t=>{const x=team10(t.dataset.id);if(x)team10ConfirmDialog(x,t.dataset.mode||'confirm')},
+ 'ppl10-kind':t=>{TEAM10S.kind=t.dataset.id;S._keep=1;render()},
+ 'ppl10-fix':t=>{const f=team10Findings().find(x=>x.id===t.dataset.id);if(!f){toast('That problem is already fixed.');render();return}ppl10Fix(f)},
+ 'ppl10-export':t=>{const id=t.dataset.id;
+  if(id==='truth')return ppl10Csv('omniops-sources-of-truth-sample',[PPL10_TRUTH_COLS,...PPL10_TRUTH]);
+  if(id==='types'){const o=team10Open();return ppl10Csv('omniops-team-problems-by-type-sample',[['Type','What it means','Open problems'],...TEAM10_KINDS.map(k=>[TEAM10_KIND_L[k][0],TEAM10_KIND_L[k][1],o.filter(f=>f.kind===k).length])])}
+  if(id.startsWith('src:')){const x=team10(id.slice(4));if(!x)return;const s=team10SrcTable(x);return ppl10Csv('omniops-team-sources-'+x.name.toLowerCase().replace(/ /g,'-')+'-sample',[s.head,...s.rows.map(r=>r.text)])}}
+};
+
 /* ===== app.js ===== */
 /* ---------- navigation ---------- */
 const NAV=[
- ['Command',[['cxo','Executive scorecard','insights'],['usage','How OmniOps is doing','trend'],['dashboard','Master dashboard','dash'],['insights','Executive insights','insights'],['activity','Activity','bell']]],
+ ['Command',[['cxo','Executive scorecard','insights'],['usage','How OmniOps is doing','trend'],['trends','Trends and team views','trend'],['dashboard','Master dashboard','dash'],['insights','Executive insights','insights'],['activity','Activity','bell']]],
  ['Operations',[['inventory','Asset inventory','box'],['topology','Asset topology','network'],['health','Health and logs','pulse'],['monitoring','Monitoring','monitor']]],
- ['Intelligence',[['finops','FinOps and cost','coins'],['ai-review','AI engineering review','spark'],['security','Security and governance','shield']]],
- ['Governance',[['stale','Stale assets','clock'],['programs','Cost program','coins'],['tiers','Tier compliance','shield'],['approvals','Approval Centre','checkc'],['progress','Progress','trend'],['reports','Reports','file']]],
+ ['Intelligence',[['finops','FinOps and cost','coins'],['commit','Commitment coverage','coins'],['ai-review','AI engineering review','spark'],['security','Security and governance','shield']]],
+ ['Governance',[['stale','Stale assets','clock'],['programs','Cost program','coins'],['tiers','Tier compliance','shield'],['ownership','Ownership and tagging','user'],['approvals','Approval Centre','checkc'],['progress','Progress','trend'],['reports','Reports','file']]],
+ ['People',[['people','People directory','user'],['teams','Teams','layers'],['teamhealth','Team data health','checkc']]],
  ['Platform',[['agents','Agent Operations Center','bot'],['catalog','Data catalog','layers'],['mcp','MCP repository','plug'],['imports','Bulk uploads','file'],['integrations','Integrations','plug'],['platform','Platform operations','server'],['admin','Admin control center','gear']]],
- ['Support',[['about','About','info'],['help','Help','q']]]
+ ['Support',[['about','About','info'],['glossary','Glossary','file'],['access','Why can\u2019t I do this?','lock'],['help','Help','q']]]
 ];
 const TITLES=Object.fromEntries(NAV.flatMap(g=>g[1]).map(([id,l,i])=>[id,{l,i}]));TITLES.dataset={l:'Data set',i:'box'};
 
@@ -2932,6 +4174,7 @@ function topHtml(){
   return `<button class="iconbtn menubtn" data-act="menu" aria-label="Open navigation">${ico('more',20)}</button>
   <button class="cmdbtn" data-act="cmdk" aria-label="Search or jump to anything">${ico('search',16)}<span>Search assets, pages and actions</span><kbd>Ctrl K</kbd></button><div class="grow"></div>
   <span class="sample" title="All data in this prototype is invented sample data.">${ico('info',14)}<span>SAMPLE <span class="long">data</span></span></span>
+  <button class="iconbtn fbbtn" data-act="fb-open" aria-label="Report a problem or suggest a change" title="Report a problem or suggest a change">${ico('alert',20)}</button>
   <button class="iconbtn" data-act="rail" aria-label="Decisions for you${n?`, ${n} waiting`:''}" aria-pressed="${S.rail}">${ico('checkc',20)}${n?`<span class="badge">${n}</span>`:''}</button>
   <div style="position:relative"><button class="who" data-act="who" aria-haspopup="true" aria-expanded="${S.menu==='who'}"><span class="av" aria-hidden="true">${esc(u.name.split(' ').map(x=>x[0]).join(''))}</span><span class="nm">${esc(u.name)} · ${esc(u.role)}</span>${ico('chevd',14)}</button>${S.menu==='who'?whoPop():''}</div>`;
 }
@@ -3256,7 +4499,7 @@ function seed(){
   a('System','Source paused','Splunk logs','Access token expired','Dec 3, 05:12');
 }
 function boot(){
-  Object.assign(A,A3,A4,A5);
+  Object.assign(A,A3,A4,A5,A6,A7,A8,A9,A10);
   $('#app').innerHTML=`<a class="skip" href="#main-in" data-act="skipmain">Skip to content</a><div class="shell"><div id="nav" class="nav" aria-label="Primary"></div><div class="main"><header id="top" class="top"></header><main id="main" class="page"><div id="main-in"></div></main></div><aside id="rail" class="rail" aria-label="Decisions for you"></aside></div>`;
   seed();selectView(VIEWS.def);
   let h='';try{h=location.hash.slice(1)}catch(x){}if(pages[h])S.page=h;

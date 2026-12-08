@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse, type Server } 
 import { createHash, randomUUID } from 'node:crypto';
 import {
   approve, auditEvent, authorize, initiate, onEvidenceChanged, protect, reject, unlock, withdraw, revoke,
-  directRolesOf, hasRole, ROLE_NAMES, type Action, type AuditEvent, type Principal, type Result, type RoleName, type StaleRecord, type Transition,
+  directRolesOf, hasRole, ROLE_NAMES, ROLE_RANK, type Action, type AuditEvent, type Principal, type Result, type RoleName, type StaleRecord, type Transition,
 } from '@omniops/domain';
 import {
   applySchema, planBulk, parseCsv, readXlsx, rejectedCsv, templateCsv, writeXlsx, type BulkOptions, type BulkPlan,
@@ -14,7 +14,7 @@ import {
   type Clock, type Connector, type RunMode,
 } from '@omniops/collector';
 import { clientConfig, fingerprintOf, transition as mcpMove, validateEntry as validateMcp, agentTools, blockedForAgents, type McpEntry } from '@omniops/mcp';
-import { deliver, digestOf, disposition, mailerFor, validatePrefs, notificationsFor, OutboxMailer, SENDABLE, validateMailConfig, type Mailer } from '@omniops/notify';
+import { deliver, digestOf, disposition, mailerFor, validatePrefs, notificationsFor, OutboxMailer, SENDABLE, validateMailConfig, buildExecutiveDigest, executiveNotification, executiveRecipients, isoWeek, ASSET_CHANGE_ACTIONS, type Mailer } from '@omniops/notify';
 import type { Directory } from './auth.ts';
 import { Store, type UploadRecord } from './store.ts';
 
@@ -34,6 +34,8 @@ export interface Deps {
    * not yet known gets the default **viewer** access: level L1, no named roles, read access only (ROL-014, ROL-015).
    */
   identify?: (id: string) => { tenantId: string; email?: string } | undefined;
+  /** Address of the app with no trailing slash, used for links in the weekly executive digest (DIG-001). Empty gives relative links. */
+  appUrl?: string;
 }
 
 class HttpError extends Error {
@@ -287,8 +289,57 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
     }
     if (seg[1] === 'notifications' && seg.length === 2 && method === 'GET') return { status: 200, json: store.listNotifications(p.tenantId, p.id) };
 
+    // ---- weekly executive digest (DIG-001 to DIG-008) ----
+    if (seg[1] === 'digests' && seg[2] === 'executive' && seg.length === 4 && method === 'POST') {
+      if (seg[3] === 'preview') { const d = executiveDigestFor(p); return { status: 200, json: d }; }
+      if (seg[3] === 'send') { need(p, 'tenant.config', p.tenantId); return { status: 200, json: await sendExecutiveDigest(p, body.anyDay === true) }; }
+    }
+
     if (seg[1] === 'audit' && method === 'GET') { need(p, 'audit.read', p.tenantId); return { status: 200, json: store.listAudit(p.tenantId) }; }
     throw new HttpError(404, 'NOT_FOUND', 'Not found.');
+  }
+
+  // ---- executive digest helpers ----
+  /** The digest as this person would get it: tenant-wide figures, but decisions and changes limited to what they may decide or see (DIG-003). */
+  function executiveDigestFor(p: Principal) {
+    const now = clock.now();
+    const sc = store.getScorecard(p.tenantId);
+    const decisions: { id: string; title: string; kind: 'stale' | 'upload' }[] = [];
+    for (const s of store.listStale(p.tenantId)) {
+      if (s.state === 'PENDING_L5_APPROVAL' && authorize(p, 'stale.approve', { tenantId: p.tenantId, ...(s.initiatorId ? { initiatorId: s.initiatorId } : {}), ...(s.initiatorRole ? { initiatorRole: s.initiatorRole } : {}) }).allowed) {
+        decisions.push({ id: s.assetId, title: `Stale request for ${s.assetId}`, kind: 'stale' });
+      }
+    }
+    for (const u of store.listUploads(p.tenantId)) {
+      if (u.status === 'pending' && authorize(p, 'import.approve', { tenantId: p.tenantId, initiatorId: u.submittedBy }).allowed) decisions.push({ id: u.id, title: `Bulk upload ${u.fileName}`, kind: 'upload' });
+    }
+    // Asset changes are for L3 and above (NTF-005); the audit log itself stays with auditors (ROL-005).
+    const since = new Date(now - 7 * 24 * MIN * 60).toISOString();
+    const changes = ROLE_RANK[p.role] >= 3
+      ? store.listAudit(p.tenantId).filter((e) => e.at >= since && ASSET_CHANGE_ACTIONS.has(e.action)).map((e) => ({ at: e.at, text: `${e.target}: ${e.action.replace(/[.-]/g, ' ')}` }))
+      : [];
+    return buildExecutiveDigest({
+      asOf: new Date(now).toISOString(), spend: sc?.spend ?? null, saving: sc?.saving ?? null, tiers: sc?.tiers ?? [], overdue: sc?.overdue ?? [], decisions, changes,
+    }, { baseUrl: deps.appUrl ?? '', weekKey: isoWeek(now), name: p.id });
+  }
+  /** Sends the digest to everyone who turned it on, once per person per ISO week. A failed email is recorded and retried by the next call, never thrown (NTF-008). */
+  async function sendExecutiveDigest(p: Principal, anyDay: boolean) {
+    const now = clock.now();
+    const members = [...directory.values()].filter((m) => m.tenantId === p.tenantId).map(resolve);
+    const { recipients, skipped } = executiveRecipients(members, p.tenantId, (id) => store.getPrefs(p.tenantId, id), now, anyDay);
+    const out = { week: isoWeek(now), sent: 0, failed: 0, skipped: skipped as { userId: string; reason: string }[] };
+    const mail = mailerFor(store.getMailConfig(p.tenantId), mailer, deps.secret);
+    for (const m of recipients) {
+      const n = executiveNotification(m, executiveDigestFor(m), new Date(now).toISOString());
+      const prior = store.getNotification(p.tenantId, n.id);
+      if (prior && prior.status !== 'failed') { out.skipped.push({ userId: m.id, reason: 'already-sent' }); continue; }
+      if (!prior) store.addNotification(n);
+      const done = await deliver(n, mail);
+      store.updateNotification(done);
+      if (done.status === 'sent') out.sent++; else out.failed++;
+    }
+    audit(auditEvent(p.tenantId, p.id, 'digest.executive-send', out.week, `${out.sent} sent, ${out.failed} failed, ${out.skipped.length} skipped`, nowDate()));
+    return out;
   }
 
   // ---- bulk upload helpers ----

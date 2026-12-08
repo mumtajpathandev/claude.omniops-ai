@@ -46,3 +46,6 @@ No dark mode. Fonts load from Google Fonts (falls back offline). Sample data onl
 
 ## Build
 `node prototype/build.js` inlines `src/*.js` and `src/styles.css` into `prototype/index.html`.
+
+## Release 1.1 screens (PRD section 6C)
+Commitment coverage (Intelligence; its own cost recommendations queue, advisory only), Ownership and tagging (Governance), Trends (Command), People, Teams and Team data health (People group), Glossary and Why can't I do this? (Support), weekly executive digest preview and board pack export (from the Executive scorecard). Wide data tables scroll inside their panel. Rule for every fact: show its source, when it was last confirmed, and any disagreement (planned in 6D).

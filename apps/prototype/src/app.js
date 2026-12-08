@@ -1,12 +1,13 @@
 'use strict';
 /* ---------- navigation ---------- */
 const NAV=[
- ['Command',[['cxo','Executive scorecard','insights'],['usage','How OmniOps is doing','trend'],['dashboard','Master dashboard','dash'],['insights','Executive insights','insights'],['activity','Activity','bell']]],
+ ['Command',[['cxo','Executive scorecard','insights'],['usage','How OmniOps is doing','trend'],['trends','Trends and team views','trend'],['dashboard','Master dashboard','dash'],['insights','Executive insights','insights'],['activity','Activity','bell']]],
  ['Operations',[['inventory','Asset inventory','box'],['topology','Asset topology','network'],['health','Health and logs','pulse'],['monitoring','Monitoring','monitor']]],
- ['Intelligence',[['finops','FinOps and cost','coins'],['ai-review','AI engineering review','spark'],['security','Security and governance','shield']]],
- ['Governance',[['stale','Stale assets','clock'],['programs','Cost program','coins'],['tiers','Tier compliance','shield'],['approvals','Approval Centre','checkc'],['progress','Progress','trend'],['reports','Reports','file']]],
+ ['Intelligence',[['finops','FinOps and cost','coins'],['commit','Commitment coverage','coins'],['ai-review','AI engineering review','spark'],['security','Security and governance','shield']]],
+ ['Governance',[['stale','Stale assets','clock'],['programs','Cost program','coins'],['tiers','Tier compliance','shield'],['ownership','Ownership and tagging','user'],['approvals','Approval Centre','checkc'],['progress','Progress','trend'],['reports','Reports','file']]],
+ ['People',[['people','People directory','user'],['teams','Teams','layers'],['teamhealth','Team data health','checkc']]],
  ['Platform',[['agents','Agent Operations Center','bot'],['catalog','Data catalog','layers'],['mcp','MCP repository','plug'],['imports','Bulk uploads','file'],['integrations','Integrations','plug'],['platform','Platform operations','server'],['admin','Admin control center','gear']]],
- ['Support',[['about','About','info'],['help','Help','q']]]
+ ['Support',[['about','About','info'],['glossary','Glossary','file'],['access','Why can\u2019t I do this?','lock'],['help','Help','q']]]
 ];
 const TITLES=Object.fromEntries(NAV.flatMap(g=>g[1]).map(([id,l,i])=>[id,{l,i}]));TITLES.dataset={l:'Data set',i:'box'};
 
@@ -25,6 +26,7 @@ function topHtml(){
   return `<button class="iconbtn menubtn" data-act="menu" aria-label="Open navigation">${ico('more',20)}</button>
   <button class="cmdbtn" data-act="cmdk" aria-label="Search or jump to anything">${ico('search',16)}<span>Search assets, pages and actions</span><kbd>Ctrl K</kbd></button><div class="grow"></div>
   <span class="sample" title="All data in this prototype is invented sample data.">${ico('info',14)}<span>SAMPLE <span class="long">data</span></span></span>
+  <button class="iconbtn fbbtn" data-act="fb-open" aria-label="Report a problem or suggest a change" title="Report a problem or suggest a change">${ico('alert',20)}</button>
   <button class="iconbtn" data-act="rail" aria-label="Decisions for you${n?`, ${n} waiting`:''}" aria-pressed="${S.rail}">${ico('checkc',20)}${n?`<span class="badge">${n}</span>`:''}</button>
   <div style="position:relative"><button class="who" data-act="who" aria-haspopup="true" aria-expanded="${S.menu==='who'}"><span class="av" aria-hidden="true">${esc(u.name.split(' ').map(x=>x[0]).join(''))}</span><span class="nm">${esc(u.name)} · ${esc(u.role)}</span>${ico('chevd',14)}</button>${S.menu==='who'?whoPop():''}</div>`;
 }
@@ -349,7 +351,7 @@ function seed(){
   a('System','Source paused','Splunk logs','Access token expired','Dec 3, 05:12');
 }
 function boot(){
-  Object.assign(A,A3,A4,A5);
+  Object.assign(A,A3,A4,A5,A6,A7,A8,A9,A10);
   $('#app').innerHTML=`<a class="skip" href="#main-in" data-act="skipmain">Skip to content</a><div class="shell"><div id="nav" class="nav" aria-label="Primary"></div><div class="main"><header id="top" class="top"></header><main id="main" class="page"><div id="main-in"></div></main></div><aside id="rail" class="rail" aria-label="Decisions for you"></aside></div>`;
   seed();selectView(VIEWS.def);
   let h='';try{h=location.hash.slice(1)}catch(x){}if(pages[h])S.page=h;
