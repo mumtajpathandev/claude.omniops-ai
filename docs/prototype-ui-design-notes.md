@@ -31,6 +31,16 @@ Identical card grids for everything, color-only status, dual-axis charts, tracke
 - **Single L5**: approving an L5's request is allowed for another L5 or a tenant administrator; the Approve button explains who can act.
 - Email notifications default to on.
 
+## Executive screens (release 1, PRD UX-025 to UX-027)
+- **Executive scorecard** (Command, first): answer sentence, six tiles (spend against budget, verified saving, Tier 0 and Tier 1 compliance, overdue initiatives, runbooks in date), compliance by tier, systems needing attention, cost program by team. Each tile opens its screen.
+- **Cost program** (Governance): initiatives with status, hand out (L4+ or tenant administrator), progress by owner, confirm saving (L5 who is not the owner, names the billing report). Verified and target savings never added together. Team view shows facts only, no ranking of people.
+- **Tier compliance** (Governance): the standard per tier on the page, roll-up with meters (green meets, hatched unproven, red fails), runbook coverage, systems table filtered by tier, team and gap, drawer checklist with "Hand to owner". Missing proof is Unknown, never Pass.
+
+## Support and self-reporting (PRD UX-028 to UX-030)
+- **About**: nine tabs (Objective, Screens, Architecture, Tech specs, AI policy, Security, Run & test, Limits, Roadmap) as a keyboard tablist.
+- **Help**: searchable FAQ (48 questions with source IDs), a 10-step demo tour that moves between real screens, and a rule-based help assistant (no AI call, no network; says when it has no answer).
+- **How OmniOps is doing**: sample series over 30, 90 or 365 days: assets added/updated/deleted, incidents covered, automated fixes funnel, files reviewed and recommendations given, approved and implemented. Table view and CSV beside each chart; definitions printed on the page.
+
 ## Known limits
 No dark mode. Fonts load from Google Fonts (falls back offline). Sample data only. Not a production build.
 

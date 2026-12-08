@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Document** | OmniOps AI Master Product Requirements Document (living master) |
-| **Version** | 5.0-draft.8 |
+| **Version** | 5.0-draft.9 |
 | **Status** | Draft for review — not yet approved |
-| **Date** | 7 December 2026 |
+| **Date** | 8 December 2026 |
 | **Owners** | TBD (product, architecture, governance) |
 | **Supersedes** | PRD v3.0 and PRD v4.0 (both retained unchanged in `docs/prd/archive/`) |
 | **Self-contained** | This document holds every requirement, decision, rule, table and status in full. No supporting document is needed to understand or build the product; supporting documents (architecture, design notes, reviews, ADRs, the prototype, the code) only illustrate it, and each must cite the requirement IDs below. If a supporting document and this one disagree, this one wins. |
@@ -415,7 +415,7 @@ Recorded on 8 Dec 2026 from the product owner's review of what executives need. 
 
 ### 12.1 Workspaces
 
-Command: **Executive Scorecard**; Master Dashboard; Executive Insights. Operations: Health & Log Intelligence; Monitoring & Incidents; Asset Inventory; Asset Topology. Intelligence: AI Engineering Review; FinOps & Cost Intelligence; Security & Governance. Governance: Stale Asset Management; **Cost Program**; **Tier Compliance**; **Bulk Uploads**; Approval Centre; Progress & Follow-ups; Reports & Insights. Platform: Data Catalog; **MCP Repository**; Integration Marketplace; Admin Control Center; Platform Operations; **Agent Operations Center** (v4 §7). Plus a unified **Activity & Notifications** surface (v4 §8).
+Command: **Executive Scorecard**; **How OmniOps is doing**; Master Dashboard; Executive Insights. Operations: Health & Log Intelligence; Monitoring & Incidents; Asset Inventory; Asset Topology. Intelligence: AI Engineering Review; FinOps & Cost Intelligence; Security & Governance. Governance: Stale Asset Management; **Cost Program**; **Tier Compliance**; **Bulk Uploads**; Approval Centre; Progress & Follow-ups; Reports & Insights. Platform: Data Catalog; **MCP Repository**; Integration Marketplace; Admin Control Center; Platform Operations; **Agent Operations Center** (v4 §7). Support: **About**; **Help**. Plus a unified **Activity & Notifications** surface (v4 §8).
 
 ### 12.2 Minimum content per workspace
 
@@ -445,6 +445,9 @@ Command: **Executive Scorecard**; Master Dashboard; Executive Insights. Operatio
 | UX-025 | Executive Scorecard | The page in EXE-001 to EXE-003, first in the Command group: the answer in the heading, then tiles for budget, verified saving against target, Tier 0 and Tier 1 compliance, overdue initiatives and runbook coverage; a tier table; the biggest gaps; teams; each opening its detail | NEW |
 | UX-026 | Cost Program | The program of PRG-001 to PRG-008: heading with verified against target, tiles, initiative list with owner, due date, status and saving, hand out, update progress, confirm saving, team view | NEW |
 | UX-027 | Tier Compliance | Tier roll-up (TIR-005), systems table with filters by tier, team and criterion, per-system scorecard (TIR-004) with evidence and who fixes each gap (TIR-006), runbook coverage (TIR-007), and the standard each tier must meet, readable on the page | NEW |
+| UX-028 | About (Support group) | The page in ABT-001 to ABT-008: an answer-first heading, then nine tabs in this order: Objective, Screens, Architecture, Tech specs, AI policy, Security, Run & test, Limits, Roadmap | NEW |
+| UX-029 | Help (Support group) | The page in HLP-001 to HLP-008: a searchable FAQ, a demo tour and a rule-based help assistant | NEW |
+| UX-030 | How OmniOps is doing (Command group, after the Executive scorecard) | The page in USG-001 to USG-012: answer in the heading, time-range control (30, 90, 365 days), tiles, and four sections (assets, incidents covered, automated fixes, files and recommendations), each with a chart or meter, a table view and CSV export | NEW |
 | UX-021 | People and roles (Admin Control Center, Roles tab) | Table of people with level, named roles and roles included through another role; change roles (give or remove) where the viewer is allowed, with the reason shown when not; hand over the super administrator role (super administrator only) | NEW |
 | UX-022 | Email delivery (Admin Control Center, Notifications tab) | Provider, sender, vault reference; edit for tenant administrators; the table of who is emailed for what (Appendix I) | NEW |
 | UX-023 | Bulk upload (Asset Inventory) | Download template; paste or choose a file; preview with create, update, no-change and rejected counts and the rows behind them; rejected rows with row, column and reason; submit for approval; list of uploads with state and Approve and Reject for eligible people | NEW |
@@ -522,6 +525,55 @@ A workspace in the Platform group that shows which MCP servers the organisation 
 | MCP-009 | **Block, deprecate, restore.** A reviewer can block (with a reason) or deprecate an entry; either removes it from agents at once. Restoring sends it back to review. Every move is audited and the MCP administrators are emailed. | NEW |
 | MCP-010 | **Org-built MCPs are first class.** They show their repository, owner and version, follow the same review, and can be filtered from third-party ones. Usage (which agents use which MCP, how often, with what result) is shown on the entry once agents report it. | NEW |
 
+
+---
+
+### 12.8 About, Help and the OmniOps scorecard (NEW)
+
+### About
+
+| ID | Requirement | Src |
+|---|---|---|
+| ABT-001 | **Answer first.** About opens on one sentence saying what OmniOps is for and that AI never acts without a person, then a tab bar. | NEW |
+| ABT-002 | **Nine tabs, fixed order:** Objective, Screens, Architecture, Tech specs, AI policy, Security, Run & test, Limits, Roadmap. The tab bar is a `tablist`; each tab has `aria-selected`; one tab is in the page tab order; Left, Right, Home and End move between tabs; the panel is a `tabpanel` labelled by its tab. | NEW |
+| ABT-003 | **Content comes from this document and the repository only.** Each tab states facts that exist in the Master PRD or the repository (stack, packages, roles, limits, release plan). It invents no customer, benchmark or capability (PRN-011). | NEW |
+| ABT-004 | **Screens tab is generated** from the navigation, so a new workspace appears with its one-line purpose and an Open button; a workspace with no description still appears. | NEW |
+| ABT-005 | **Limits tab is honest.** It lists what is not built (Appendix N), the open decisions and flags (for example DEC-28, DEC-18, DEC-19, DEC-10) and the prototype-only limits. It is updated whenever Appendix N changes. | NEW |
+| ABT-006 | **Roadmap tab** shows the release plan (section 18) with where each phase stands, release 1 and release 2 content, and FUT-001 to FUT-013 as planned and not scheduled. | NEW |
+| ABT-007 | **Plain language.** Every technical term is explained where it first appears (for example row-level security, MCP, BYOC, p95). | USE-008 |
+| ABT-008 | **The AI policy tab states that the prototype makes no AI call** and that its AI-looking content is sample content. | PRN-014 |
+
+### Help
+
+| ID | Requirement | Src |
+|---|---|---|
+| HLP-001 | **FAQ.** At least 30 real questions grouped by topic (roles and access, approvals, bulk upload, tiers and standards, cost program, notifications, evidence and trust, AI and the product). Every answer cites the requirement IDs it comes from and offers a button to the relevant screen. | NEW |
+| HLP-002 | **Live filter.** A search box filters the FAQ as the person types, matching every word anywhere in question, answer or topic. Focus and cursor stay in the box. The count of matches is announced politely. A topic filter and a Clear action exist. An empty result says what to do next (USE-005). | NEW |
+| HLP-003 | **Questions are disclosure buttons** (`aria-expanded`), operable by keyboard. | NEW |
+| HLP-004 | **Demo tour.** A guided tour of 8 to 10 steps moves the person between real screens and shows a small floating card with the step number, a title, a sentence, Back, Next (Finish on the last step) and Close. It is keyboard operable: focus lands on Next after each step; Left and Right arrows step; Escape closes. Back on the first step is disabled and says why. The card never blocks the page and never traps focus. | NEW |
+| HLP-005 | **Help assistant.** A chat panel labelled "Help assistant (sample, answers from the FAQ and the PRD, no AI call)". It matches the question to FAQ entries by keyword scoring (words in the entry's keywords weigh most, then the question, then the answer), replies with the best entry, names its source, offers "Open ..." buttons to the relevant screens and up to two related questions. | NEW |
+| HLP-006 | **It says when it does not know.** Below a minimum score it replies plainly that it has no answer and suggests the search box and example questions. It never invents an answer. | PRN-011 |
+| HLP-007 | **No network and no model.** The assistant and the tour run entirely in the browser. | NEW |
+| HLP-008 | **Conversation is live to assistive technology** (`role="log"`, polite). Sending keeps focus in the input. | NEW |
+
+### How OmniOps is doing
+
+This report is about the tool itself, not about the estate. Until real telemetry exists (Appendix N), every figure is labelled SAMPLE.
+
+| ID | Requirement | Src |
+|---|---|---|
+| USG-001 | **Answer first and computed.** The heading states real numbers from the selected range: the share of incidents covered by a runbook or automation and the implementation rate of approved recommendations. | USE-001 |
+| USG-002 | **Assets.** *Added*: an asset seen for the first time, by discovery or by an approved bulk upload. *Updated*: an existing asset whose recorded value changed in a run or an applied upload; a run or upload that changes nothing counts nothing. *Deleted*: an asset confirmed removed by a full read (INV-004); absence from one incomplete scan is not a deletion. Net new = added minus deleted. | NEW |
+| USG-003 | **Incidents.** An incident is one reported by the customer's incident tool. *Detected*: OmniOps raised or linked it. *Covered*: detected, and a runbook or an automation matched it. *Missed*: reported by the tool but not detected in time. Covered is a subset of detected. Coverage = covered ÷ all incidents. | NEW |
+| USG-004 | **Automated fixes.** *Recommendation created*: a code-fix recommendation (ENG-002). *Approved*: a person with the right to approved it (ENG-004). *Pull request created*: opened only after approval. *Merged*: merged by people under the customer's repository rule (ENG-005). Each stage is a subset of the one before. | NEW |
+| USG-005 | **Files reviewed** counts each file once per review run. | NEW |
+| USG-006 | **Recommendation given**: published to a person, advisory or code. **Approved**: a person approved or accepted it. **Implemented after approval**: approved first, then merged, or (advisory) marked done by the owner with evidence. A recommendation never counts as implemented without a prior approval. | NEW |
+| USG-007 | **Implementation rate** = implemented ÷ approved. **Approval rate** = approved ÷ given. Both show their counts beside the percentage. | NEW |
+| USG-008 | **Funnels.** Automated fixes show created, approved, pull requests, merged. Recommendations show given, approved, implemented. Each step shows its count and its share of the step before. | NEW |
+| USG-009 | **Time range.** A segmented control offers 30, 90 and 365 days (a pressed-state group). Every figure, chart, table and export follows it, and tiles compare with the equal period before. | NEW |
+| USG-010 | **Visual rules.** One value axis per chart (counts that differ in scale get separate charts); direct labels at the line end or bar; status is never colour alone (counts and labels sit beside every bar); unknown or missing is drawn as unknown, never zero (USE-012); light and dark safe through design tokens. | CHT-001, CHT-003 |
+| USG-011 | **Table and export beside every chart.** Each section has View as table and Export CSV; the CSV matches the range and states it is SAMPLE. The page also exports all sections together. | CHT-001 |
+| USG-012 | **Definitions on the page.** The definitions in USG-002 to USG-007 are printed at the bottom of the page and match the export. | USE-008 |
 
 ---
 
@@ -665,6 +717,9 @@ A workspace in the Platform group that shows which MCP servers the organisation 
 | ACC-036 | Each system shows a tier taken from its criticality; the scorecard lists exactly the criteria for that tier; a missing proof shows as unknown and the system does not meet the standard; a recovery test that missed its recovery time fails; the roll-up counts meeting, failing and unproven systems by tier and by criterion; a gap can be handed to an owner with a due date and the owner is emailed; runbook coverage shows with and in-date counts; a tenant administrator can change a limit after seeing the impact, and old scorecards keep their old standard. | TIR-001 to TIR-009 |
 | ACC-037 | An L4 or above or a tenant administrator can hand out an initiative with an owner and a due date; a person below that cannot, and is told why; status moves in the allowed order only; a saving is verified only by an L5 who is not the owner, with a billing source and a measured amount; target and verified are never added to potential savings; overdue and by-team figures are correct; cancelled work is excluded from the target. | PRG-001 to PRG-008 |
 | ACC-038 | The executive scorecard opens on an answer sentence that matches its figures; every figure drills to its detail; a gap or initiative can be handed out from the page within the person's permissions; the figures equal those on the Tier Compliance and Cost Program workspaces; the export matches what is shown; the page works at phone width and with a keyboard. | EXE-001 to EXE-003 |
+| ACC-039 | About shows exactly nine tabs in the stated order; selecting each shows its panel and sets `aria-selected`; arrow keys, Home and End move between tabs; every tab has content from the PRD or repository; the Screens tab lists every workspace in the navigation; the Limits tab matches Appendix N; no horizontal scroll at 390 px width. | ABT-001 to ABT-008 |
+| ACC-040 | The FAQ has at least 30 entries, each with source IDs; typing filters live and focus stays in the box; the count is announced; the demo tour visits 8 to 10 real screens, works by keyboard and closes with Escape; the assistant answers a question in each topic with a source and a button to the screen, says plainly that it has no answer to an unrelated question, and makes no network request. | HLP-001 to HLP-008 |
+| ACC-041 | The scorecard heading numbers equal the tiles and the tables; changing the range changes every figure and the export; each of the four sections has a visual, a table view and a CSV; funnels never increase from one step to the next; covered ≤ detected ≤ incidents; implemented ≤ approved ≤ given; the definitions are on the page; the SAMPLE label is visible; no horizontal scroll at 390 px. | USG-001 to USG-012 |
 
 ## 18. Release approach
 
@@ -747,6 +802,7 @@ On 7 Dec 2026 the product owner asked that decisions be taken wherever needed an
 | 5.0-draft.6 | 7 Dec 2026 | Draft | MCP repository (MCP-001 to 010, UX-020, ACC-031); several roles per person (ROL-012, ROL-013, ACC-032); single L5 allowed with decision by another L5 or tenant administrator (GOV-004, DEC-05 changed); DEC-20 |
 | 5.0-draft.7 | 7 Dec 2026 | Draft | Everyone is a viewer by default and people come from the organisation's directory (ROL-014, ROL-015); Bulk Uploads workspace with the approval flow (UX-024, DAT-039) and evidence for every run (DAT-038); quiet hours, digests, in-app only (NTF-012); Resend email provider (NTF-011); four-step review before every commit (DOC-010); decisions DEC-20 closed, DEC-21 to DEC-25; ACC-033 to ACC-035 |
 | 5.0-draft.8 | 8 Dec 2026 | Draft | Service tiers, standards, runbooks and the cost-reduction program (TIR-001 to 010, PRG-001 to 008, EXE-001 to 003, UX-025 to 027, ACC-036 to 038); terms glossary (2.1); future releases recorded (FUT-001 to 013); DEC-26 to DEC-28 |
+| 5.0-draft.9 | 8 Dec 2026 | Draft | Support group: About with nine tabs and Help with searchable FAQ, demo tour and help assistant; the OmniOps scorecard on the tool's own results over time (ABT-001 to 008, HLP-001 to 008, USG-001 to 012, UX-028 to 030, ACC-039 to 041) |
 
 ## Appendix A — Proposed default schedule profile (JOB-002)
 
@@ -877,6 +933,16 @@ Every scenario has a synthetic data set and an expected result. Acceptance crite
 | Restore | Restore from backup with newer evidence lost | Ledgers authoritative; unprovable pending approvals invalidated |
 | Collector out of window | BYOC collector three versions behind, then silent | Shown in Integrations with next steps |
 | Single-L5 tenant | Tenant with one L5 | L5-initiated request blocked with explanation and alert |
+| Quiet asset run | A run that reads 500 assets and changes none | Added, updated and deleted all unchanged |
+| Missing from one scan | An asset absent from one incomplete scan, present in the next full read | Not counted as deleted |
+| Missed incident | An incident in the incident tool that OmniOps never raised | Counts as missed; coverage falls |
+| Detected without runbook | An incident OmniOps raised with no matching runbook or automation | Detected, not covered |
+| Funnel order | 10 recommendations, 6 approved, 5 implemented, 1 implemented with no approval | Implemented shows 5; the unapproved one is refused as a data error |
+| PR before approval | A pull request created before approval | Not counted; flagged as a gate-integrity breach (MET-008) |
+| Range switch | The same data for 30, 90 and 365 days | Totals for 30 are inside 90, inside 365; the previous-period comparison uses the equal earlier window |
+| Search miss | FAQ search for a word in no entry | Empty state with a way out; count reads 0 |
+| Assistant unknown | "How do I bake a cake" | Plain statement of no answer and suggested questions |
+| Tour by keyboard | Start the tour, press Enter on Next ten times, then start again and press Escape | Tour finishes on Help; second run closes with focus on the page heading |
 | Tier checklist | One Tier 0 system with every proof, and variants each missing one proof or older than its limit | Exactly the failing criterion fails; missing proof shows unknown; the all-proof system meets the standard |
 | Recovery test missed time | A Tier 0 system tested 10 days ago that took longer than its recovery time | The disaster recovery criterion fails |
 | Tier roll-up | Systems across all four tiers with a mix of meeting, failing and unproven | Counts and percentages by tier and by criterion match the systems |
@@ -1065,7 +1131,7 @@ Facts about what exists, so this document needs no other to say where the work s
 
 | Area | State |
 |---|---|
-| Prototype | Single-file clickable prototype with sample data in memory: 24 workspaces including MCP repository, Bulk Uploads, Executive Scorecard, Cost Program and Tier Compliance, people and roles, email delivery settings. Non-production |
+| Prototype | Single-file clickable prototype with sample data in memory: 26 workspaces including MCP repository, Bulk Uploads, Executive Scorecard, Cost Program, Tier Compliance, About, Help and How OmniOps is doing (sample), people and roles, email delivery settings. Non-production |
 | Core logic | Tested packages: domain (authorization, stale governance, approvals, savings, service tiers and standards, cost-reduction initiatives), catalog (types, schema changes, frequency guidance, freshness, bulk upload planning), collector (incremental runs, retries, rate limits, leases, failure tracking), notify (who is emailed, delivery, per-tenant email settings, quiet hours and digests), mcp (entries, lifecycle, agent tool rules) |
 | API | Development API: types and schema changes, runs, stale governance, audit, notifications with personal quiet hours, digests and in-app only, tenant roles and email settings, MCP repository, bulk upload (template, preview, submit, approve, reject, undo, evidence; CSV and .xlsx), default viewer access for people vouched for by an identity source. Development-only login by header; production uses single sign-on |
 | Tests | About 165 automated tests; every line covered and about 98% of branches; run on every push |

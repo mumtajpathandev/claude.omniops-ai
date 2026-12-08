@@ -384,3 +384,22 @@ table.dtable .frow input{height:30px;width:100%;min-width:76px;font-size:13px;pa
 .flow li>span{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#e8ecea;font-weight:600;font-size:13px}
 .flow li.now{color:var(--ink);font-weight:600}.flow li.now>span{background:var(--ink);color:#fff}
 .flow li.done>span{background:var(--good-bg);color:var(--good-t)}
+
+/* pages5: About, Help, How OmniOps is doing, demo tour */
+.h5-grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+.h5-code{background:var(--ink);color:var(--ground);border-radius:8px;padding:12px 14px;overflow:auto;max-width:100%;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;margin:8px 0;white-space:pre}
+.faq{border-bottom:1px solid var(--line)}
+.faq>button{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;width:100%;text-align:left;border:0;background:none;padding:12px 0;font-weight:600;font-size:14.5px;border-radius:6px}
+.faq>button:hover{background:#f6f8f7}
+.faq .ans{padding:0 0 14px;color:var(--ink2);max-width:70ch}
+.h5-log{max-height:340px;min-height:120px;overflow:auto;display:grid;gap:10px;align-content:start;padding:2px;margin:0 0 12px}
+.msg{padding:10px 12px;border-radius:10px;max-width:94%;font-size:14px;overflow-wrap:anywhere}
+.msg.u{background:var(--ink);color:#fff;justify-self:end}
+.msg.b{background:#f3f6f5;border:1px solid var(--line);justify-self:start}
+.h5-form{display:flex;gap:8px}.h5-form input{flex:1;min-width:0;height:38px;border:1px solid var(--line2);border-radius:9px;background:var(--panel);padding:0 10px}
+.usg-h{margin:0 0 8px;font-size:14px;font-weight:550;color:var(--ink2)}
+.usg-row{display:grid;grid-template-columns:58px minmax(0,1fr) 120px;gap:10px;align-items:center;padding:5px 0}
+.usg-row .nm{font-size:13px;color:var(--ink2)}.usg-row .val{text-align:right;font-size:13px;white-space:nowrap}
+.tour{position:fixed;right:20px;bottom:20px;z-index:65;width:min(360px,calc(100vw - 24px));background:var(--panel);border:1.5px solid var(--ink);border-radius:12px;padding:14px 16px 16px;box-shadow:0 12px 36px rgba(20,23,26,.25)}
+.tour h2{margin:10px 0 4px;font-size:16px}.tour p{margin:0 0 12px}
+@media (max-width:700px){.tour{left:12px;right:12px;bottom:12px;width:auto}.usg-row{grid-template-columns:48px minmax(0,1fr) 96px}.usg-row .val .muted{display:none}}
