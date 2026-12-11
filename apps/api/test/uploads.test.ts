@@ -5,15 +5,15 @@ import { OutboxMailer } from '@omniops/notify';
 import { writeXlsx, parseFieldLines } from '@omniops/catalog';
 import { createApp } from '../src/app.ts';
 import { devDirectory } from '../src/auth.ts';
-import { Store } from '../src/store.ts';
+import { testDb } from './helpers.ts';
 
 const t0 = Date.parse('2026-12-07T10:00:00Z');
 const box = new OutboxMailer();
-const store = new Store();
-const app = createApp({ store, directory: devDirectory(), clock: { now: () => t0 }, sleep: async () => {}, connectorFor: () => new SimConnector(), mailer: box });
+const { router, db } = testDb();
+const app = createApp({ router, directory: devDirectory(), clock: { now: () => t0 }, sleep: async () => {}, connectorFor: () => new SimConnector(), mailer: box });
 let base = '';
 before(async () => { await new Promise<void>((r) => app.server.listen(0, () => r())); const a = app.server.address(); base = `http://127.0.0.1:${typeof a === 'object' && a ? a.port : 0}`; });
-after(() => { app.server.close(); store.close(); });
+after(async () => { await app.idle(); app.server.close(); await db.close(); });
 async function call(who: string, method: string, path: string, body?: unknown) {
   const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json', 'x-principal': who }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   return { status: res.status, body: await res.json() };
@@ -70,7 +70,7 @@ test('approval: not the submitter, only L5 or tenant administrator; rejection ne
   assert.equal((await call('chen', 'POST', `/v1/uploads/${id}/approve`, {})).status, 403);
   assert.equal((await call('zoe', 'POST', `/v1/uploads/${id}/approve`, {})).status, 404, 'another tenant cannot see it');
   assert.equal((await call('elena', 'POST', `/v1/uploads/nope/approve`, {})).status, 404);
-  assert.equal(store.listManaged('acme', typeId).length, 0);
+  assert.equal((await db.listManaged('acme', typeId)).length, 0);
   assert.equal((await call('elena', 'POST', `/v1/uploads/${id}/reject`, {})).body.error.code, 'REASON_REQUIRED');
   assert.equal((await call('elena', 'POST', `/v1/uploads/${id}/frobnicate`, {})).status, 404);
 });
@@ -79,7 +79,7 @@ test('approval writes the values, logs every step, emails the right people, and 
   box.sent.length = 0;
   const ok = await call('elena', 'POST', `/v1/uploads/${id}/approve`, { reason: 'checked against CMDB' });
   assert.equal(ok.body.status, 'approved');
-  assert.deepEqual(store.getManaged('acme', typeId, 'redis-a'), { 'fld-owner': 'ana', 'fld-cost': '10' });
+  assert.deepEqual(await db.getManaged('acme', typeId, 'redis-a'), { 'fld-owner': 'ana', 'fld-cost': '10' });
   assert.equal((await call('elena', 'POST', `/v1/uploads/${id}/approve`, {})).body.error.code, 'NOT_PENDING');
   await app.idle();
   assert.ok(box.sent.some((m) => m.to === 'dara@acme.example' && /Decision recorded/.test(m.subject)), 'the submitter hears the decision');
@@ -102,31 +102,31 @@ test('the same file again changes nothing; a second file updates; xlsx works', a
   const r = await up('farid', { fileName: 'more.xlsx', contentBase64: b64(x), allowCreate: true });
   assert.equal(r.body.plan.counts.update, 1); assert.equal(r.body.plan.counts.create, 1);
   assert.equal((await call('dara', 'POST', `/v1/uploads/${r.body.id}/approve`, {})).status, 200, 'a tenant administrator who did not submit may approve');
-  assert.equal(store.getManaged('acme', typeId, 'redis-a')!['fld-owner'], 'cy');
+  assert.equal((await db.getManaged('acme', typeId, 'redis-a'))!['fld-owner'], 'cy');
 });
 
 test('undo restores untouched assets and skips ones that changed again; rejection records the reason', async () => {
   const third = await up('dara', { fileName: 'c.csv', csv: 'Name,Cost\nredis-b,99\nredis-c,5\n' });
   await call('elena', 'POST', `/v1/uploads/${third.body.id}/approve`, {});
-  store.putManaged('acme', typeId, 'redis-c', { 'fld-owner': 'di', 'fld-cost': '7' }); // someone changed it again
+  await db.putManaged('acme', typeId, 'redis-c', { 'fld-owner': 'di', 'fld-cost': '7' }); // someone changed it again
   assert.equal((await call('chen', 'POST', `/v1/uploads/${third.body.id}/undo`, {})).status, 403);
   const u = await call('elena', 'POST', `/v1/uploads/${third.body.id}/undo`, {});
   assert.equal(u.body.status, 'undone'); assert.deepEqual(u.body.skipped, ['redis-c']);
-  assert.equal(store.getManaged('acme', typeId, 'redis-b')!['fld-cost'], '20');
+  assert.equal((await db.getManaged('acme', typeId, 'redis-b'))!['fld-cost'], '20');
   assert.equal((await call('elena', 'POST', `/v1/uploads/${third.body.id}/undo`, {})).body.error.code, 'NOT_APPLIED');
   const created = await up('dara', { fileName: 'd.csv', csv: 'Name,Owner\nredis-z,zed\n' });
   await call('elena', 'POST', `/v1/uploads/${created.body.id}/approve`, {});
   await call('elena', 'POST', `/v1/uploads/${created.body.id}/undo`, { reason: 'wrong file' });
-  assert.equal(store.getManaged('acme', typeId, 'redis-z'), null, 'an asset the upload created is removed again');
+  assert.equal(await db.getManaged('acme', typeId, 'redis-z'), null, 'an asset the upload created is removed again');
   const rej = await up('dara', { fileName: 'e.csv', csv: 'Name,Owner\nredis-y,why\n' });
   const r2 = await call('elena', 'POST', `/v1/uploads/${rej.body.id}/reject`, { reason: 'not in the CMDB' });
   assert.equal(r2.body.reason, 'not in the CMDB');
-  assert.equal(store.getManaged('acme', typeId, 'redis-y'), null);
+  assert.equal(await db.getManaged('acme', typeId, 'redis-y'), null);
 });
 
 test('the preview is rebuilt when assets change before approval; sensitive fields need L5', async () => {
   const p = await up('dara', { fileName: 'f.csv', csv: 'Name,Owner\nredis-q,qa\n' });
-  store.putManaged('acme', typeId, 'redis-q', { 'fld-owner': 'someone else' }); // appears after submission
+  await db.putManaged('acme', typeId, 'redis-q', { 'fld-owner': 'someone else' }); // appears after submission
   const r = await call('elena', 'POST', `/v1/uploads/${p.body.id}/approve`, {});
   assert.equal(r.status, 409); assert.equal(r.body.error.code, 'PREVIEW_CHANGED');
   const detail = await call('elena', 'GET', `/v1/uploads/${p.body.id}`);

@@ -4,15 +4,15 @@ import { SimConnector } from '@omniops/collector';
 import { OutboxMailer, type Mailer } from '@omniops/notify';
 import { createApp } from '../src/app.ts';
 import { devDirectory } from '../src/auth.ts';
-import { Store } from '../src/store.ts';
+import { testDb } from './helpers.ts';
 
 const t0 = Date.parse('2026-12-07T10:00:00Z');
 const sim = new SimConnector({ clockNow: () => t0 });
 const box = new OutboxMailer();
 let failing = false;
 const mailer: Mailer = { send: (m) => (failing ? Promise.reject(new Error('smtp down')) : box.send(m)) };
-const store = new Store();
-const app = createApp({ store, directory: devDirectory(), clock: { now: () => t0 }, sleep: async () => {}, connectorFor: () => sim, mailer });
+const { router, db } = testDb();
+const app = createApp({ router, directory: devDirectory(), clock: { now: () => t0 }, sleep: async () => {}, connectorFor: () => sim, mailer });
 let base = '';
 before(async () => {
   await new Promise<void>((r) => app.server.listen(0, () => r()));
@@ -20,7 +20,7 @@ before(async () => {
   base = `http://127.0.0.1:${typeof a === 'object' && a ? a.port : 0}`;
   sim.put({ id: 'x1', updatedAt: t0 - 60_000, data: { a: 1 } });
 });
-after(() => { app.server.close(); store.close(); });
+after(async () => { await app.idle(); app.server.close(); await db.close(); });
 
 async function call(who: string, method: string, path: string, body?: unknown) {
   const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json', 'x-principal': who }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -64,16 +64,16 @@ test('NTF-008: a failing email provider never fails the request; the failure is 
 
 test('a replayed event does not email twice', async () => {
   const before = (await call('chen', 'GET', '/v1/notifications')).body.length;
-  const a = store.listAudit('acme')[0]!;
-  assert.equal(store.addNotification({ id: 'dup', tenantId: 'acme', to: 'chen', email: 'c@x', topic: 'asset-change', subject: 's', body: 'b', createdAt: a.at, status: 'queued' }), true);
-  assert.equal(store.addNotification({ id: 'dup', tenantId: 'acme', to: 'chen', email: 'c@x', topic: 'asset-change', subject: 's', body: 'b', createdAt: a.at, status: 'queued' }), false);
+  const a = (await db.listAudit('acme'))[0]!;
+  assert.equal(await db.addNotification('acme', { id: 'dup', tenantId: 'acme', to: 'chen', email: 'c@x', topic: 'asset-change', subject: 's', body: 'b', createdAt: a.at, status: 'queued' }), true);
+  assert.equal(await db.addNotification('acme', { id: 'dup', tenantId: 'acme', to: 'chen', email: 'c@x', topic: 'asset-change', subject: 's', body: 'b', createdAt: a.at, status: 'queued' }), false);
   assert.equal((await call('chen', 'GET', '/v1/notifications')).body.length, before + 1);
 });
 
 test('the default mailer is an in-memory outbox', async () => {
-  const s = new Store();
-  const d = createApp({ store: s, directory: devDirectory(), connectorFor: () => sim });
+  const { router: r2, db: db2 } = testDb();
+  const d = createApp({ router: r2, directory: devDirectory(), connectorFor: () => sim });
   assert.ok(d.mailer instanceof OutboxMailer);
   await d.idle();
-  s.close();
+  await db2.close();
 });

@@ -57,7 +57,44 @@ Both are created `NOLOGIN` by the migration. Create login roles that belong to t
 
 ### Choosing the database at startup
 
-`DATABASE_URL` set: PostgreSQL (needs the `pg` package; `PLATFORM_DATABASE_URL` is the control-plane connection, default the same). Otherwise `OMNIOPS_DB`: SQLite. **Today the API's request handlers still call the SQLite store directly, so a start with `DATABASE_URL` set loads the driver, then stops with a message saying so.** The storage layer is ready; moving the handlers to `await` it is the cutover step. The `pg` driver is not a dependency yet (no network access when this was built): `pnpm add pg` in `apps/api` before cutover.
+`apps/api/src/main.ts` asks `selectBackend(process.env)` (`storage/select.ts`, a pure function with its own tests) and builds the router for the answer:
+
+| Environment | Database | Registry | Tenants are created |
+|---|---|---|---|
+| `DATABASE_URL` set | **PostgreSQL** through the `pg` package. `PLATFORM_DATABASE_URL` is the control-plane connection (default: the same URL). Every request is served from PostgreSQL | Table `tenant_registry` (migration 0003), read and written as the platform role | Only through registry entries (below). With `OMNIOPS_DEV_LOGIN=true` (a private test deployment) the tenants of the development directory are also registered as pooled on first use |
+| not set | **SQLite** file `OMNIOPS_DB` (default `data/omniops.sqlite`), exactly as before the router existed | In memory, or a small SQLite file when `OMNIOPS_REGISTRY` is set (keep it if you suspend tenants, or a restart forgets the suspension) | Implicitly: every tenant already in the file is registered as pooled at start, and a tenant that appears later is registered the first time one of its people makes a request |
+
+`pg` is loaded only when `DATABASE_URL` is set (a dynamic import). If it is not installed the API prints a plain message that names `pnpm add pg` and exits with status 1; nothing falls back to SQLite silently. `pg` is **not** listed in `package.json`: the SQLite run, `pnpm run ci` and `pnpm install --frozen-lockfile` do not need it, and it could not be added here without network access. Add it where you deploy PostgreSQL (`pnpm add pg` in `apps/api`, commit the lockfile), or let the image build do it (`docs/deployment.md`). CI job `postgres-adapter` adds it for its own run.
+
+### Creating a production tenant on PostgreSQL
+
+With `DATABASE_URL` set and no development login, a tenant exists only if the registry has an entry for it. A request for a tenant with no entry is answered `404 UNKNOWN_TENANT`; nothing is created on the way. As the platform role, once per tenant:
+
+```sql
+INSERT INTO tenant_registry (tenant_id, tier, database_target, region, partition_key, status, encryption_key_ref)
+VALUES ('acme', 'pooled', 'vault:db/pooled', 'eu-west', 'acme', 'active', 'kms:keys/acme');
+```
+
+`partition_key` must equal `tenant_id`. For a dedicated database use its own reference (`vault:db/acme`) and set `VAULT_DB_ACME`. Registering from code does the same plus a platform-audit row: `router.registerTenant(entry, actor)`.
+
+### What a request does
+
+1. The person is found (session token, or the development header). Their tenant id comes from the identity, never from the request.
+2. The handler asks the router once: `router.forTenant(tenantId)`. It gets storage bound to that tenant. Everything the request reads or writes goes through that object, so there is no argument anywhere that could name another tenant.
+3. A refusal ends the request with a plain JSON error `{ "error": { "code", "message" } }`, the message being the router's own reason:
+
+| Router code | HTTP status | Meaning |
+|---|---|---|
+| `UNKNOWN_TENANT` | 404 | No registry entry |
+| `TENANT_SUSPENDED` | 403 | Data kept; nothing can read or change it until resumed |
+| `TENANT_OFFBOARDING` | 403 | Being offboarded |
+| `TENANT_ERASED` | 410 | Erased; the data no longer exists |
+| `TENANT_MOVING` | 503 | Being copied to another database; try again shortly |
+| `TARGET_UNAVAILABLE` | 503 | The database cannot be opened. The client gets a generic sentence; the detail is in the server log |
+
+4. Lookups that must find the tenant first (sign-in by email domain, SCIM token, pending sign-in state, the scheduled directory sync, loading stored people at start) go through `router.listAllConfigByPrefix` and `router.tenantsWithConfig`. They read **each active tenant on its own, in its own tenant context**, one after the other. There is no query across tenants anywhere, and suspended, offboarding, moving and erased tenants are skipped. A sign-in by tenant name for a suspended tenant is refused with the reason; for a name nobody registered the answer is the same "no single sign-on" as before, and nothing is registered.
+
+Limit: each storage call is its own transaction. A handler that reads and then writes (approve an upload, change a role) is not one transaction, as it was not on SQLite across awaits either; two people acting on the same record at the same moment can both succeed. A transaction-scoped storage call is a follow-up.
 
 ## Moving a tenant between databases
 
@@ -93,8 +130,11 @@ Limit: in PostgreSQL the audit table cannot be deleted by the application, so re
 | Piece | Checked how |
 |---|---|
 | SQLite store behind the interface | The whole test suite plus the shared contract suite, in this repository's `pnpm test` |
+| Request handlers, identity, SCIM, sync, scorecard, sample data on the router | The whole API test suite runs through `StorageRouter` on SQLite; `apps/api/test/tenancy.test.ts` proves one `forTenant` per request, that the database sees only the person's tenant, the refusal statuses, and the lookups that iterate tenants |
+| Backend choice | `selectBackend` and `registerTenantsInFile` unit tests (`storage-select.test.ts`) |
 | Router, registry, move, revert, offboarding | Tests in this repository (on SQLite) |
 | PostgreSQL migrations 0002 to 0004, isolation, pruning, own partition, offboarding | `db/tests/*.sql`, CI job `postgres-migration` on PostgreSQL 16 |
 | PostgreSQL adapter | Unit tests with a recording fake driver here. The contract suite against a real server runs in CI job `postgres-adapter` (installs `pg` for the run) |
+| The API serving from PostgreSQL | CI job `postgres-adapter` starts `main.ts` with `DATABASE_URL`, creates a type as one tenant, checks the row, the registry entry and the other tenant's empty view, then suspends the tenant in the registry and expects `TENANT_SUSPENDED` |
 
-When this was written, the migrations and SQL checks were also run by hand on PostgreSQL 16, and the adapter and a SQLite to PostgreSQL move were exercised through a throwaway `psql`-backed driver. The real `pg` driver has not been run in this repository; CI must.
+When the cutover was built (release 1.2), the migrations were applied by hand to a local PostgreSQL 16 and, through a throwaway `psql`-backed stand-in for `pg` (kept outside the repository), the storage contract suite, the registry round trip, `main.ts` with `DATABASE_URL`, and the API test files for types, uploads, stale, MCP, notifications, digest, tenants, viewer, scorecard, single sign-on, SCIM and directory sync were run as the non-owner application role. Two sample-data tests fail on PostgreSQL by design: they expect unloading to delete audit rows, and the audit table is append-only there (SEC-006). The real `pg` driver has not been run in this repository; CI must.

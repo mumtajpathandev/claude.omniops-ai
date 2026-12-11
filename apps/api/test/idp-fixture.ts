@@ -6,7 +6,9 @@ import { devDirectory } from '../src/auth.ts';
 import { identityModule } from '../src/identity/module.ts';
 import type { Fetch, FetchResponse } from '../src/identity/http.ts';
 import type { Jwk } from '../src/identity/jwt.ts';
-import { Store } from '../src/store.ts';
+import { testDb } from './helpers.ts';
+import type { SqliteStorage } from '../src/storage/sqlite.ts';
+import type { StorageRouter } from '../src/storage/router.ts';
 
 /** Test fixtures for single sign-on, SCIM and directory sync: a locally generated key pair and a fake identity provider. No network. */
 export const b64 = (b: Uint8Array | string): string => Buffer.from(b).toString('base64url');
@@ -69,12 +71,13 @@ export class FakeIdp {
   };
 }
 
-export interface Harness { store: Store; app: ReturnType<typeof createApp>; box: OutboxMailer; call: (who: string, method: string, path: string, body?: unknown, headers?: Record<string, string>) => Promise<{ status: number; body: any }>; clock: { t: number }; close: () => void; secrets: Record<string, string> }
+export interface Harness { db: SqliteStorage; router: StorageRouter; app: ReturnType<typeof createApp>; box: OutboxMailer; call: (who: string, method: string, path: string, body?: unknown, headers?: Record<string, string>) => Promise<{ status: number; body: any }>; clock: { t: number }; close: () => Promise<void>; secrets: Record<string, string> }
 export async function harness(o: { fetch?: Fetch; devLogin?: boolean; secrets?: Record<string, string> } = {}): Promise<Harness> {
-  const store = new Store(); const box = new OutboxMailer(); const clock = { t: NOW };
+  const { db, router } = testDb(); const box = new OutboxMailer(); const clock = { t: NOW };
   const secrets: Record<string, string> = { ...(o.secrets ?? { 'vault:identity/acme': 'the-secret' }) };
   const app = createApp({
-    store, directory: devDirectory(), connectorFor: () => new SimConnector(), mailer: box, clock: { now: () => clock.t },
+    router, directory: devDirectory(), connectorFor: () => new SimConnector(), mailer: box, clock: { now: () => clock.t },
+    autoRegister: true, // what the SQLite backend does (storage/select.ts selectBackend): tenants need no provisioning step
     secret: (ref) => secrets[ref], ...(o.devLogin === undefined ? {} : { devLogin: o.devLogin }),
     identity: identityModule({ fetch: o.fetch ?? (async () => res(404, {})), sessionSecret: 'x'.repeat(40), redirectUri: 'https://app.example/auth/callback' }),
   });
@@ -85,7 +88,7 @@ export async function harness(o: { fetch?: Fetch; devLogin?: boolean; secrets?: 
     const text = await r.text();
     return { status: r.status, body: text ? JSON.parse(text) : null };
   };
-  return { store, app, box, call, clock, secrets, close: () => { app.server.close(); store.close(); } };
+  return { db, router, app, box, call, clock, secrets, close: async () => { await app.idle(); await new Promise<void>((r) => { app.server.close(() => r()); }); await db.close(); } };
 }
 
 export const OIDC_SETTINGS = {

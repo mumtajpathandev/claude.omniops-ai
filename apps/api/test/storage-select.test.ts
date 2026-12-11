@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chooseBackend, vaultVariable, buildRouter, postgresOpener, POOLED_TARGET, type Backend } from '../src/storage/select.ts';
+import { mkdirSync, rmSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { chooseBackend, selectBackend, registerTenantsInFile, vaultVariable, buildRouter, postgresOpener, POOLED_TARGET, type Backend } from '../src/storage/select.ts';
+import { Store } from '../src/store.ts';
 import { PostgresStorage } from '../src/storage/postgres.ts';
 import type { SqlClient } from '../src/storage/postgres.ts';
 
@@ -47,4 +50,46 @@ test('DEC-38: a PostgreSQL reference that is not set up is refused with the vari
   const open = postgresOpener((ref) => (ref === 'vault:db/x' ? 'postgres://x' : undefined), FakePool as unknown as new (o: { connectionString: string }) => SqlClient);
   assert.ok((await open('vault:db/x', {} as never)) instanceof PostgresStorage);
   await assert.rejects(open('vault:db/y', {} as never), /set VAULT_DB_Y/);
+});
+
+test('DEC-36, DBR-001: main\'s choice is a pure function of the environment: DATABASE_URL gives PostgreSQL, anything else SQLite, and the log label never shows a password', () => {
+  const sqlite = selectBackend({});
+  assert.deepEqual(sqlite.backend, { kind: 'sqlite', path: 'data/omniops.sqlite' });
+  assert.equal(sqlite.label, 'SQLite data/omniops.sqlite');
+  assert.equal(selectBackend({ OMNIOPS_DB: '/data/o.sqlite' }).label, 'SQLite /data/o.sqlite');
+  // SQLite has no provisioning step, so tenants register themselves whatever the login setting is
+  assert.equal(sqlite.autoRegisterTenants(false), true); assert.equal(sqlite.autoRegisterTenants(true), true);
+
+  const pg = selectBackend({ DATABASE_URL: ' postgres://omniops_app_login:s3cret@db.internal:5432/omniops ', OMNIOPS_DB: '/ignored.sqlite', PLATFORM_DATABASE_URL: 'postgres://omniops_platform_login:other@db.internal:5432/omniops' });
+  assert.deepEqual(pg.backend, { kind: 'postgres', url: 'postgres://omniops_app_login:s3cret@db.internal:5432/omniops', platformUrl: 'postgres://omniops_platform_login:other@db.internal:5432/omniops' });
+  assert.equal(pg.label, 'PostgreSQL db.internal:5432/omniops');
+  assert.ok(!/s3cret|other|omniops_app_login/.test(pg.label));
+  // PostgreSQL production tenants exist only through registry entries; the development login may register them
+  assert.equal(pg.autoRegisterTenants(false), false); assert.equal(pg.autoRegisterTenants(true), true);
+  assert.equal(selectBackend({ DATABASE_URL: 'postgres://h/d' }).label, 'PostgreSQL h/d', 'no port in the address');
+
+  assert.equal(selectBackend({ DATABASE_URL: '   ', OMNIOPS_DB: '/x.sqlite' }).backend.kind, 'sqlite', 'a blank DATABASE_URL is not a choice');
+  assert.equal(selectBackend({ DATABASE_URL: '', }).backend.kind, 'sqlite');
+  assert.equal(selectBackend({ DATABASE_URL: 'not a url' }).label, 'PostgreSQL', 'an address that cannot be read is not printed');
+});
+
+test('DBR-004: the tenants already in a SQLite file are registered as pooled at startup, and an existing entry is never changed', async () => {
+  const dir = `.sample-select-${randomUUID()}`; mkdirSync(dir);
+  try {
+    const path = `${dir}/o.sqlite`;
+    const store = new Store(path);
+    store.putConfig('acme', 'k', 1); store.grant('globex', 'u', 'auditor'); store.putConfig('bad id!', 'k', 1);
+    assert.deepEqual(store.tenantIds(), ['acme', 'bad id!', 'globex']);
+    store.close();
+    assert.deepEqual(await registerTenantsInFile(await buildRouter({ kind: 'sqlite', path: ':memory:' }, {}), path), ['acme', 'globex'], 'a name that is not a valid tenant id is skipped');
+    assert.deepEqual(await registerTenantsInFile(await buildRouter({ kind: 'sqlite', path: ':memory:' }, {}), `${dir}/missing.sqlite`), []);
+
+    const router = await buildRouter({ kind: 'sqlite', path }, { OMNIOPS_REGISTRY: `${dir}/registry.sqlite` });
+    await router.suspend('acme', 'ops', 'unpaid');
+    await router.close();
+    const again = await buildRouter({ kind: 'sqlite', path }, { OMNIOPS_REGISTRY: `${dir}/registry.sqlite` });
+    await assert.rejects(again.forTenant('acme'), /suspended/); // a restart does not undo a suspension
+    assert.deepEqual(await (await again.forTenant('globex')).listGrants(), [{ userId: 'u', role: 'auditor' }]);
+    await again.close();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

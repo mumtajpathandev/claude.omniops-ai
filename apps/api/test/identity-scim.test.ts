@@ -26,8 +26,8 @@ test('IDN-007: the SCIM token is shown once, only its hash is stored, rotating k
   const { h, scim, token } = await setup();
   try {
     assert.match(token, /^scim_/);
-    assert.ok(!JSON.stringify(h.store.getConfig('acme', 'scim-token')).includes(token), 'the token itself is never stored');
-    assert.equal((h.store.getConfig('acme', 'scim-token') as { hash: string }).hash.length, 64);
+    assert.ok(!JSON.stringify(await h.db.getConfig('acme', 'scim-token')).includes(token), 'the token itself is never stored');
+    assert.equal((await h.db.getConfig('acme', 'scim-token') as { hash: string }).hash.length, 64);
     assert.equal((await scim('GET', '/Users')).status, 200);
     assert.equal((await h.call('', 'GET', '/scim/v2/Users')).status, 401, 'no token');
     assert.equal((await scim('GET', '/Users', undefined, 'scim_wrong')).status, 401);
@@ -42,14 +42,14 @@ test('IDN-007: the SCIM token is shown once, only its hash is stored, rotating k
     assert.ok(!JSON.stringify(view).includes(second.body.token));
     // rotation is audited and emailed to tenant administrators
     await h.app.idle();
-    assert.ok(h.store.listAudit('acme').some((e) => e.action === 'tenant.scim-token'));
+    assert.ok((await h.db.listAudit('acme')).some((e) => e.action === 'tenant.scim-token'));
     assert.ok(h.box.sent.some((m) => m.to === 'dara@acme.example' && /scim token/i.test(m.subject)), 'tenant administrators are emailed');
     // SCIM off for a tenant: the token is refused with a reason; a token cannot be made until SCIM is chosen
     await h.call('dara', 'PUT', '/v1/tenant/identity', { ...SCIM_SETTINGS, directory: { kind: 'none' } });
     const off = await scim('GET', '/Users', undefined, second.body.token);
     assert.equal(off.status, 403); assert.match(off.body.detail, /not turned on/);
     assert.equal((await h.call('dara', 'POST', '/v1/tenant/identity/scim-token')).status, 409);
-  } finally { h.close(); }
+  } finally { await h.close(); }
 });
 
 test('IDN-007: users are created as viewers, found by userName, replaced and patched', async () => {
@@ -65,7 +65,7 @@ test('IDN-007: users are created as viewers, found by userName, replaced and pat
     assert.equal(c.status, 201, JSON.stringify(c.body));
     assert.equal(c.body.id, 'ada@acme.example'); assert.equal(c.body.active, true); assert.equal(c.body.title, 'Engineer');
     assert.equal(c.body[ENT].department, 'Platform'); assert.equal(c.body.externalId, 'ext-1'); assert.equal(c.body.displayName, 'ada Test');
-    assert.deepEqual(h.store.rolesFor('acme', 'acme:ada@acme.example'), [], 'no roles by default');
+    assert.deepEqual(await h.db.rolesFor('acme', 'acme:ada@acme.example'), [], 'no roles by default');
     assert.equal((await h.call('acme:ada@acme.example', 'GET', '/v1/types')).status, 200, 'a person the directory vouches for can read at once (ROL-014)');
     assert.equal((await h.call('acme:ada@acme.example', 'POST', '/v1/types', { name: 'X', fieldLines: 'a: Text' })).status, 403);
     assert.equal((await scim('POST', '/Users', user('ada'))).body.scimType, 'uniqueness');
@@ -121,7 +121,7 @@ test('IDN-007: users are created as viewers, found by userName, replaced and pat
     assert.equal((await scim('PATCH', '/Users/bo@acme.example', {})).body.scimType, 'invalidSyntax');
     assert.equal((await pa('nobody', [])).status, 404);
     assert.equal((await pa('bo@acme.example', [{ op: 'replace', path: 'active', value: 'perhaps' }])).status, 400);
-  } finally { h.close(); }
+  } finally { await h.close(); }
 });
 
 test('ROL-015, IDN-008: active=false removes access at once, removes named roles, keeps audit and emails tenant administrators', async () => {
@@ -133,31 +133,31 @@ test('ROL-015, IDN-008: active=false removes access at once, removes named roles
     const aud = await scim('POST', '/Groups', { displayName: 'Auditors', members: [{ value: 'lee@acme.example' }] });
     assert.equal(aud.status, 201);
     const lee = 'acme:lee@acme.example';
-    assert.deepEqual(h.store.rolesFor('acme', lee), ['agent-admin', 'auditor']);
+    assert.deepEqual(await h.db.rolesFor('acme', lee), ['agent-admin', 'auditor']);
     assert.equal((await h.call(lee, 'GET', '/v1/types')).status, 200);
     assert.equal((await h.call('dara', 'POST', '/v1/tenant/roles', { userId: lee, role: 'data-import-admin' })).status, 201, 'a tenant administrator also gave one by hand');
 
     const patch = await scim('PATCH', '/Users/lee@acme.example', { Operations: [{ op: 'Replace', path: 'active', value: 'False' }] });
     assert.equal(patch.status, 200); assert.equal(patch.body.active, false);
     assert.equal((await h.call(lee, 'GET', '/v1/types')).status, 401, 'access is gone at once');
-    assert.deepEqual(h.store.rolesFor('acme', lee), [], 'every named role is removed');
+    assert.deepEqual(await h.db.rolesFor('acme', lee), [], 'every named role is removed');
     await h.app.idle();
-    const audit = h.store.listAudit('acme');
+    const audit = await h.db.listAudit('acme');
     assert.ok(audit.some((e) => e.action === 'identity.leaver' && e.target === lee && /agent-admin/.test(e.detail)), 'audit keeps the leaver');
     assert.ok(audit.some((e) => e.action === 'identity.leavers' && /lee@acme.example/.test(e.detail) || e.action === 'identity.leavers'));
     const mails = h.box.sent.filter((m) => /identity leavers/.test(m.subject));
     assert.deepEqual(mails.map((m) => m.to).sort(), ['dara@acme.example', 'elena@acme.example', 'farid@acme.example'], 'all tenant administrators and the super administrator, and nobody else');
     assert.match(mails[0]!.body, /Access removed for: .*roles removed/);
     // a second deactivation is a no-op; a deleted group member list is tidy; the record stays
-    const n = h.store.listAudit('acme').length;
+    const n = (await h.db.listAudit('acme')).length;
     await scim('PATCH', '/Users/lee@acme.example', { Operations: [{ op: 'replace', path: 'active', value: false }] });
-    assert.equal(h.store.listAudit('acme').length, n);
+    assert.equal((await h.db.listAudit('acme')).length, n);
     assert.equal((await scim('GET', '/Users/lee@acme.example')).body.active, false);
     // back in the directory: viewer again, groups still decide nothing because membership was cleared
     const back = await scim('PATCH', '/Users/lee@acme.example', { Operations: [{ op: 'replace', path: 'active', value: true }] });
     assert.equal(back.body.active, true);
     assert.equal((await h.call(lee, 'GET', '/v1/types')).status, 200);
-    assert.ok(h.store.listAudit('acme').some((e) => e.action === 'identity.rejoiner'));
+    assert.ok((await h.db.listAudit('acme')).some((e) => e.action === 'identity.rejoiner'));
     // DELETE deactivates and keeps the record
     assert.equal((await scim('DELETE', '/Users/lee@acme.example')).status, 204);
     assert.equal((await h.call(lee, 'GET', '/v1/types')).status, 401);
@@ -168,21 +168,21 @@ test('ROL-015, IDN-008: active=false removes access at once, removes named roles
     assert.equal((await scim('OPTIONS', '/Users/lee@acme.example')).status, 405);
     // PUT with no active field brings a leaver back as an ordinary viewer
     assert.equal((await scim('PUT', '/Users/lee@acme.example', user('lee'))).body.active, true);
-  } finally { h.close(); }
+  } finally { await h.close(); }
 });
 
 test('ROL-010: a leaver who is the super administrator loses access but the role stays, flagged for a hand-over', async () => {
   const { h, scim } = await setup();
   try {
     await scim('POST', '/Users', user('sam'));
-    h.store.transferSuperAdmin('acme', 'acme:sam@acme.example');
+    await h.db.transferSuperAdmin('acme', 'acme:sam@acme.example');
     await scim('PATCH', '/Users/sam@acme.example', { Operations: [{ op: 'replace', path: 'active', value: false }] });
-    assert.deepEqual(h.store.rolesFor('acme', 'acme:sam@acme.example'), ['tenant-super-admin'], 'there is never zero super administrators');
+    assert.deepEqual(await h.db.rolesFor('acme', 'acme:sam@acme.example'), ['tenant-super-admin'], 'there is never zero super administrators');
     assert.equal((await h.call('acme:sam@acme.example', 'GET', '/v1/types')).status, 401);
     await h.app.idle();
     assert.ok(h.box.sent.some((m) => /WAS SUPER ADMINISTRATOR/.test(m.body)));
-    assert.ok(h.store.listAudit('acme').some((e) => e.action === 'identity.leaver' && /hand the role over/.test(e.detail)));
-  } finally { h.close(); }
+    assert.ok((await h.db.listAudit('acme')).some((e) => e.action === 'identity.leaver' && /hand the role over/.test(e.detail)));
+  } finally { await h.close(); }
 });
 
 test('IDN-007: groups feed levels and roles; membership changes re-decide access', async () => {
@@ -192,8 +192,8 @@ test('IDN-007: groups feed levels and roles; membership changes re-decide access
     const gr = (b: unknown) => scim('POST', '/Groups', b);
     const eng = await gr({ displayName: 'Engineers', externalId: 'g1', members: [{ value: 'ann@acme.example' }] });
     assert.equal(eng.status, 201);
-    const level = (n: string) => h.store.getConfig<{ level: string }>('acme', `idp-person:${n}@acme.example`)!.level;
-    assert.equal(level('ann'), 'L3'); assert.equal(level('ben'), 'L1');
+    const level = async (n: string) => ((await h.db.getConfig('acme', `idp-person:${n}@acme.example`)) as { level: string } | null)!.level;
+    assert.equal(await level('ann'), 'L3'); assert.equal(await level('ben'), 'L1');
     assert.equal((await h.call('acme:ann@acme.example', 'GET', '/v1/stale')).status, 200);
     assert.equal((await scim('GET', '/Users/ann@acme.example')).body.groups[0].display, 'Engineers');
     assert.equal((await gr({ displayName: 'engineers' })).status, 409);
@@ -203,13 +203,13 @@ test('IDN-007: groups feed levels and roles; membership changes re-decide access
     const id = eng.body.id;
     const pa = (ops: unknown[]) => scim('PATCH', `/Groups/${id}`, { Operations: ops });
     assert.equal((await pa([{ op: 'add', path: 'members', value: [{ value: 'ben@acme.example' }] }])).body.members.length, 2);
-    assert.equal(level('ben'), 'L3');
+    assert.equal(await level('ben'), 'L3');
     assert.equal((await pa([{ op: 'remove', path: 'members[value eq "ben@acme.example"]' }])).body.members.length, 1);
-    assert.equal(level('ben'), 'L1', 'removed from the group: viewer again');
+    assert.equal(await level('ben'), 'L1', 'removed from the group: viewer again');
     assert.equal((await pa([{ op: 'add', value: { members: [{ value: 'cat@acme.example' }] } }])).body.members.length, 2);
     assert.equal((await pa([{ op: 'remove', path: 'members', value: [{ value: 'cat@acme.example' }] }])).body.members.length, 1);
     assert.equal((await pa([{ op: 'replace', path: 'members', value: [{ value: 'ben@acme.example' }] }])).body.members[0].value, 'ben@acme.example');
-    assert.equal(level('ann'), 'L1'); assert.equal(level('ben'), 'L3');
+    assert.equal(await level('ann'), 'L1'); assert.equal(await level('ben'), 'L3');
     assert.equal((await pa([{ op: 'remove', path: 'members' }])).body.members.length, 0);
     assert.equal((await pa([{ op: 'replace', path: 'displayName', value: 'Engineers' }, { op: 'add', path: 'members', value: [{ value: 'ann@acme.example' }] }])).body.members.length, 1);
     assert.equal((await pa([{ op: 'replace', path: 'displayName', value: '' }])).body.displayName, 'Engineers');
@@ -218,7 +218,7 @@ test('IDN-007: groups feed levels and roles; membership changes re-decide access
     assert.equal((await scim('PATCH', `/Groups/${id}`, {})).status, 400);
     assert.equal((await pa([{ op: 'add', path: 'externalId', value: 'x' }])).status, 200, 'an unknown path is ignored');
     const put = await scim('PUT', `/Groups/${id}`, { displayName: 'Engineers', members: [{ value: 'cat@acme.example' }] });
-    assert.equal(put.body.members[0].value, 'cat@acme.example'); assert.equal(level('cat'), 'L3'); assert.equal(level('ann'), 'L1');
+    assert.equal(put.body.members[0].value, 'cat@acme.example'); assert.equal(await level('cat'), 'L3'); assert.equal(await level('ann'), 'L1');
     assert.equal((await scim('PUT', `/Groups/${id}`, { members: [{ value: 'ghost' }] })).status, 400);
     assert.equal((await scim('PUT', `/Groups/${id}`, {})).body.members.length, 0, 'PUT with no members empties it, name kept');
     assert.equal((await scim('GET', `/Groups/${id}`)).body.displayName, 'Engineers');
@@ -232,12 +232,12 @@ test('IDN-007: groups feed levels and roles; membership changes re-decide access
     assert.equal((await scim('OPTIONS', `/Groups/${id}`)).status, 405);
     await scim('PUT', `/Groups/${id}`, { displayName: 'Engineers', members: [{ value: 'cat@acme.example' }] });
     assert.equal((await scim('DELETE', `/Groups/${id}`)).status, 204);
-    assert.equal(level('cat'), 'L1', 'the group is gone, so is the access it gave');
+    assert.equal(await level('cat'), 'L1', 'the group is gone, so is the access it gave');
     // deleting a person removes them from groups
     const g2 = await gr({ displayName: 'Engineers', members: [{ value: 'ann@acme.example' }] });
     await scim('DELETE', '/Users/ann@acme.example');
     assert.equal((await scim('GET', `/Groups/${g2.body.id}`)).body.members.length, 0);
-  } finally { h.close(); }
+  } finally { await h.close(); }
 });
 
 test('ARC-007: tenants cannot see or change each other through SCIM', async () => {
@@ -260,18 +260,18 @@ test('ARC-007: tenants cannot see or change each other through SCIM', async () =
     assert.equal((await gx('POST', '/Groups', { displayName: 'Engineers', members: [{ value: 'dup@acme.example' }] })).status, 400, 'cannot add acme’s person to a globex group');
     assert.equal((await gx('DELETE', `/Groups/${eng.body.id}`)).status, 404);
     // levels differ per tenant because mapping is per tenant
-    assert.equal(h.store.getConfig<{ level: string }>('acme', 'idp-person:dup@acme.example')!.level, 'L3');
-    assert.equal(h.store.getConfig('globex', 'idp-person:dup@acme.example'), null);
-    assert.equal(h.store.listConfigByPrefix('globex', 'idp-person:').length, 1);
+    assert.equal(((await h.db.getConfig('acme', 'idp-person:dup@acme.example')) as { level: string } | null)!.level, 'L3');
+    assert.equal(await h.db.getConfig('globex', 'idp-person:dup@acme.example'), null);
+    assert.equal((await h.db.listConfigByPrefix('globex', 'idp-person:')).length, 1);
     // a leaver in one tenant does not touch the other, and administrators of the other are not emailed
     await scim('PATCH', '/Users/dup@acme.example', { Operations: [{ op: 'replace', path: 'active', value: false }] });
-    assert.equal(h.store.getConfig<{ active: boolean }>('globex', 'idp-person:dup@globex.example')!.active, true);
+    assert.equal(((await h.db.getConfig('globex', 'idp-person:dup@globex.example')) as { active: boolean } | null)!.active, true);
     await h.app.idle();
     assert.ok(!h.box.sent.some((m) => m.to.endsWith('globex.example') && /leavers/.test(m.subject)));
     // each tenant's token only opens its own door; a tenant administrator of one cannot read the other's settings or people
     assert.equal((await h.call('zoe', 'GET', '/v1/tenant/identity/people')).body.length, 1);
     assert.equal((await h.call('dara', 'GET', '/v1/tenant/identity/people')).body[0].id.startsWith('acme:'), true);
-  } finally { h.close(); }
+  } finally { await h.close(); }
 });
 
 test('ROL-015: a person who signs in with OIDC and then leaves the directory loses the session at once and cannot sign in again', async () => {
@@ -294,5 +294,5 @@ test('ROL-015: a person who signs in with OIDC and then leaves the directory los
     const again = await h.call('', 'POST', '/v1/auth/oidc/callback', { state: s2.body.state, code: c2 });
     assert.equal(again.status, 403); assert.equal(again.body.error.code, 'ACCESS_REMOVED');
     assert.equal((await h.call('dara', 'GET', '/v1/tenant/identity/people')).body[0].active, false);
-  } finally { h.close(); }
+  } finally { await h.close(); }
 });

@@ -68,7 +68,7 @@ declare const console: { log(...a: unknown[]): void; error(...a: unknown[]): voi
 declare function fetch(url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }): Promise<{ status: number; headers: { get(k: string): string | null }; json(): Promise<any>; text(): Promise<string> }>;
 declare function setTimeout(fn: () => void, ms: number): unknown;
 declare class URLSearchParams { constructor(init?: Record<string, string> | string); get(k: string): string | null; set(k: string, v: string): void; toString(): string }
-declare class URL { constructor(u: string, base?: string); pathname: string; hostname: string; protocol: string; search: string; hash: string; username: string; password: string; searchParams: URLSearchParams; toString(): string }
+declare class URL { constructor(u: string, base?: string); pathname: string; hostname: string; port: string; protocol: string; search: string; hash: string; username: string; password: string; searchParams: URLSearchParams; toString(): string }
 declare const Buffer: {
   from(s: string | Uint8Array, enc?: 'utf8' | 'base64' | 'base64url' | 'hex'): Uint8Array & { toString(enc?: 'utf8' | 'base64' | 'base64url' | 'hex'): string };
   concat(l: Uint8Array[]): Uint8Array;

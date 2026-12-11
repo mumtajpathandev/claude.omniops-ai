@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Document** | OmniOps AI Master Product Requirements Document (living master) |
-| **Version** | 5.0-draft.12 |
+| **Version** | 5.0-draft.13 |
 | **Status** | Draft for review — not yet approved |
-| **Date** | 8 December 2026 |
+| **Date** | 11 December 2026 |
 | **Owners** | TBD (product, architecture, governance) |
 | **Supersedes** | PRD v3.0 and PRD v4.0 (both retained unchanged in `docs/prd/archive/`) |
 | **Self-contained** | This document holds every requirement, decision, rule, table and status in full. No supporting document is needed to understand or build the product; supporting documents (architecture, design notes, reviews, ADRs, the prototype, the code) only illustrate it, and each must cite the requirement IDs below. If a supporting document and this one disagree, this one wins. |
@@ -503,7 +503,7 @@ Acceptance: see ACC-053. In short, a manual override survives every sync and is 
 
 ### 6D.1 Release 1.2 plan (proposed)
 
-Overrides, the Conflicts screen and correction at source (SRC-001 to SRC-015, FUT-018); service health by tier (FUT-014); the reliability scorecard (FUT-001); the risk register (FUT-011); and a single list of decisions needed from a senior person (FUT-015). Release 1.1 is what section 6C describes. The PostgreSQL step is partly done: the partitioned schema, storage interface, registry and router exist (section 14.2); moving the API handlers onto the storage interface and selecting PostgreSQL by `DATABASE_URL` is the first step of release 1.2.
+Overrides, the Conflicts screen and correction at source (SRC-001 to SRC-015, FUT-018); service health by tier (FUT-014); the reliability scorecard (FUT-001); the risk register (FUT-011); and a single list of decisions needed from a senior person (FUT-015). Release 1.1 is what section 6C describes. The PostgreSQL step is done in code: the partitioned schema, storage interface, registry and router exist (section 14.2), the API handlers use the storage interface through the router, and `DATABASE_URL` selects PostgreSQL (the first step of release 1.2). What remains is proving it with the real `pg` driver in CI and on a hosted PostgreSQL service, and creating production tenants through registry entries.
 
 ---
 
@@ -545,8 +545,8 @@ The product can be exercised without a customer. One script builds a clearly lab
 
 | Piece | Today | Planned |
 |---|---|---|
-| Development API store | SQLite, ten tables each keyed on `tenant_id`; every query filters by tenant | Replaced by PostgreSQL |
-| PostgreSQL schema | `db/migrations/0001` to `0004`: all tables hash-partitioned by tenant with forced row-level security, asset attribute layers, control-plane tables and lifecycle procedures (DBR-001 to DBR-022). Applied to PostgreSQL 16 and checked for isolation, pruning, own-partition and offboarding. The API still serves from SQLite until its handlers move to the storage interface | Handlers on the storage interface; PostgreSQL selected by `DATABASE_URL`; scale test (ARC-028) |
+| Development API store | SQLite, ten tables each keyed on `tenant_id`; every query filters by tenant. Kept for local runs and fast tests, selected when `DATABASE_URL` is not set (`OMNIOPS_DB`), same behaviour as before the cutover | Retired for production when PostgreSQL is live |
+| PostgreSQL schema | `db/migrations/0001` to `0004`: all tables hash-partitioned by tenant with forced row-level security, asset attribute layers, control-plane tables and lifecycle procedures (DBR-001 to DBR-022). Applied to PostgreSQL 16 and checked for isolation, pruning, own-partition and offboarding. The API's request handlers, identity, SCIM, sync, scorecard and sample-data code use the asynchronous storage interface obtained once per request from the router, and setting `DATABASE_URL` serves every request from PostgreSQL. Run against a real server only by hand through a stand-in driver and by CI; the real `pg` driver is exercised by CI only (DBR-021) | Production tenants through registry entries; scale test (ARC-028) |
 | Collected records | In memory | Columnar and object storage |
 | Graph, columnar, object store, Redis | Not wired in | Per ARC-004 once validated |
 | Per-tenant keys, crypto-erase, dedicated tiers, quotas, restore order, tenant export and delete | Specified | Phase 2 onward |
@@ -1189,8 +1189,8 @@ This report is about the tool itself, not about the estate. Until real telemetry
 
 | Piece | Today | Planned |
 |---|---|---|
-| Development API store | SQLite, ten tables each keyed on `tenant_id`; every query filters by tenant | Replaced by PostgreSQL |
-| PostgreSQL schema | `db/migrations/0001` to `0004`: all tables hash-partitioned by tenant with forced row-level security, asset attribute layers, control-plane tables and lifecycle procedures (DBR-001 to DBR-022). Applied to PostgreSQL 16 and checked for isolation, pruning, own-partition and offboarding. The API still serves from SQLite until its handlers move to the storage interface | Handlers on the storage interface; PostgreSQL selected by `DATABASE_URL`; scale test (ARC-028) |
+| Development API store | SQLite, ten tables each keyed on `tenant_id`; every query filters by tenant. Kept for local runs and fast tests, selected when `DATABASE_URL` is not set (`OMNIOPS_DB`), same behaviour as before the cutover | Retired for production when PostgreSQL is live |
+| PostgreSQL schema | `db/migrations/0001` to `0004`: all tables hash-partitioned by tenant with forced row-level security, asset attribute layers, control-plane tables and lifecycle procedures (DBR-001 to DBR-022). Applied to PostgreSQL 16 and checked for isolation, pruning, own-partition and offboarding. The API's request handlers, identity, SCIM, sync, scorecard and sample-data code use the asynchronous storage interface obtained once per request from the router, and setting `DATABASE_URL` serves every request from PostgreSQL. Run against a real server only by hand through a stand-in driver and by CI; the real `pg` driver is exercised by CI only (DBR-021) | Production tenants through registry entries; scale test (ARC-028) |
 | Collected records | In memory | Columnar and object storage |
 | Graph, columnar, object store, Redis | Not wired in | Per ARC-004 once validated |
 | Per-tenant keys, crypto-erase, dedicated tiers, quotas, restore order, tenant export and delete | Specified | Phase 2 onward |
@@ -1198,7 +1198,7 @@ This report is about the tool itself, not about the estate. Until real telemetry
 
 ### 14.2 Database partitioning and routing (DBR-001 to DBR-022, DEC-40)
 
-Built in `db/migrations/0002` to `0004`, `db/tests/*.sql` and `apps/api/src/storage/*`. Verified against PostgreSQL 16 here for the migrations and SQL checks; the adapter with the real `pg` driver is verified only by CI (DBR-021).
+Built in `db/migrations/0002` to `0004`, `db/tests/*.sql` and `apps/api/src/storage/*`. Verified against PostgreSQL 16 here for the migrations and SQL checks; the adapter with the real `pg` driver, and the API started with `DATABASE_URL`, are verified only by CI (DBR-021).
 
 | ID | Requirement | Source |
 |---|---|---|
@@ -1222,7 +1222,7 @@ Built in `db/migrations/0002` to `0004`, `db/tests/*.sql` and `apps/api/src/stor
 | DBR-018 | **Backups and restore.** Shared database: platform backup plus a per-tenant export. Dedicated: one backup per database. Restore order follows NFR-009: audit, approvals and savings ledgers first; then evidence; then everything that is rebuilt. Restoring one tenant never touches another tenant's rows. | ARC-021, NFR-007, NFR-009 |
 | DBR-019 | **Quotas follow the tenant.** A dedicated database does not remove a tenant from quotas on shared services (schedulers, model gateway, event bus). Quotas live in the platform database. | ARC-009, ARC-023 |
 | DBR-020 | **Isolation is tested from the catalog.** CI lists every table from the database's own catalog, so a table added later is checked without editing the test: it carries `tenant_id`, is partitioned, has forced row-level security and the tenant policy; a role in tenant A's context sees zero rows of tenant B in every table, sees nothing with no or empty context, cannot write for B, cannot change audit; partition pruning (one hash partition, month pruning) is asserted from the query plan. A seed file must give both test tenants a row in every table, and CI fails if one is missing. | ARC-011, ARC-028 |
-| DBR-021 | **Honest status.** The PostgreSQL implementation is marked as verified only by CI against a real server. Until the API's request handlers use the storage interface, the API serves from SQLite, and PostgreSQL is selected by `DATABASE_URL` only once they do. | PRN-002 |
+| DBR-021 | **Honest status.** The PostgreSQL implementation is marked as verified only by CI against a real server with the real driver. The API's request handlers reach data only through the storage interface, obtained from the router once per request (DBR-004); setting `DATABASE_URL` serves every request from PostgreSQL, and leaving it unset serves from SQLite with the same behaviour and answers. A tenant that is unknown, suspended or offboarding is refused with a plain 4xx answer carrying the router's reason. The `pg` driver is added where PostgreSQL is deployed; if it is missing the API says so and does not start. | PRN-002 |
 | DBR-022 | **Own-cloud keeps the control plane.** For an own-cloud tenant the customer owns and operates the database; OmniOps keeps the registry entry, licence, version heartbeat and, only with the customer's consent, collector health. | ARC-006, ARC-012 |
 
 
@@ -1484,6 +1484,7 @@ On 7 Dec 2026 the product owner asked that decisions be taken wherever needed an
 | 5.0-draft.10 | 8 Dec 2026 | Draft | Release 1.1: commitment coverage and cost recommendations (CMT), ownership and tagging (OWN), trends and team views (TRD), People and Teams (PPL, TEAM), weekly executive digest and board pack (DIG, BRD), help pack with guides, glossary, access explainer, feedback (HLP-009 on, GLS). Section 6D plans source of truth, manual overrides and correction at source (SRC); decisions DEC-29 to DEC-34; FUT-014 to FUT-018 |
 | 5.0-draft.11 | 8 Dec 2026 | Draft | Dark mode and accessibility pass (NFR-010 to 014, Appendix O); sample tenant built through bulk upload and server-side scorecard (SMP-001 to 008); per-tenant SSO, SCIM and directory sync (IDN-001 to 014, DEC-35); data architecture for the platform and each tenant (ARC-013 to 028, section 14.1); PostgreSQL as system of record and the three-layer attribute model (DEC-36 to 38); SOC 2 chosen first (DEC-28) |
 | 5.0-draft.12 | 8 Dec 2026 | Draft | Two audiences: Operator console for OmniOps staff with separate platform roles and sign-in (PLT-001 to 030, DEC-39); Commercial screens: plans, hosting choice priced, signups and requests, subscriptions, onboarding and offboarding, support, marketing content with claim rules (COM-001 to 040, DEC-41, DEC-42); database partitioned by tenant with a registry and router and an optional dedicated database (DBR-001 to 022, NFR-016, NFR-017, DEC-40); Licences and Renew or replace decision advisor with paid proof of concept and build offer (LIC-001 to 024, DEC-43); FUT-009 built |
+| 5.0-draft.13 | 11 Dec 2026 | Draft | Release 1.2 step one, the PostgreSQL cutover: the API's request handlers and the identity, SCIM, sync, scorecard and sample-data code use the asynchronous storage interface obtained once per request from the router (DBR-004, DBR-007); `DATABASE_URL` selects PostgreSQL, `OMNIOPS_DB` keeps SQLite; refusals for unknown, suspended and offboarding tenants are plain 4xx answers (DBR-006, DBR-017); DBR-021 status, section 14.1, Appendix N and 6D.1 updated |
 
 ## Appendix A — Proposed default schedule profile (JOB-002)
 
@@ -2022,8 +2023,8 @@ Facts about what exists, so this document needs no other to say where the work s
 | Prototype | Single-file clickable prototype with sample data in memory: tenant app screens including Licences and Renew or replace, an Operator console with 8 console screens and 6 Commercial screens (38 tenant screens in all, including Support access, where a tenant super administrator answers OmniOps support requests) for OmniOps staff, and the earlier workspaces including MCP repository, Bulk Uploads, Executive Scorecard, Cost Program, Tier Compliance, About, Help and How OmniOps is doing (sample), people and roles, email delivery settings. Non-production |
 | Core logic | Tested packages: domain (authorization, stale governance, approvals, savings, service tiers and standards, cost-reduction initiatives), catalog (types, schema changes, frequency guidance, freshness, bulk upload planning), collector (incremental runs, retries, rate limits, leases, failure tracking), notify (who is emailed, delivery, per-tenant email settings, quiet hours and digests), mcp (entries, lifecycle, agent tool rules) |
 | API | Development API: types and schema changes, runs, stale governance, audit, notifications with personal quiet hours, digests and in-app only, tenant roles and email settings, MCP repository, bulk upload (template, preview, submit, approve, reject, undo, evidence; CSV and .xlsx), default viewer access for people vouched for by an identity source. Development-only login by header; production uses single sign-on |
-| Tests | About 290 automated tests; every line covered and about 98% of branches; run on every push |
-| Data | SQLite for development. The PostgreSQL schema (four migrations, every table partitioned by tenant with row-level security, control-plane tables, lifecycle procedures), a storage interface with SQLite and PostgreSQL implementations and a tenant registry and router are written; the migrations and SQL checks were run against PostgreSQL 16, and the adapter with the real driver runs in CI only. The API does not serve from PostgreSQL yet. Collected records and watermarks are held in memory |
+| Tests | About 340 automated tests; every line covered and about 98% of branches; run on every push |
+| Data | SQLite for development. The PostgreSQL schema (four migrations, every table partitioned by tenant with row-level security, control-plane tables, lifecycle procedures), a storage interface with SQLite and PostgreSQL implementations and a tenant registry and router are written; the migrations and SQL checks were run against PostgreSQL 16, and the adapter with the real driver runs in CI only. The API serves from PostgreSQL when `DATABASE_URL` is set, and from SQLite otherwise; the real `pg` driver is exercised by CI only. Collected records and watermarks are held in memory |
 | Not built | Web application beyond the prototype; real connectors; the single sign-on and directory sync itself (the hook for it exists); SMTP and Amazon SES sending (Resend, webhook relay and test outbox work); a scheduled daily digest run (the digest operation exists); collected records and watermarks in the database (held in memory); the API's use of PostgreSQL (SQLite today); reading .xlsx in the prototype (the API reads it) |
 | Technology | TypeScript on Node for packages and API (DEC-21) |
 | Hosting | The prototype is published on GitHub Pages. The API has deployment files for Railway (DEC-24); whether a Railway service is running is not confirmed from the repository |

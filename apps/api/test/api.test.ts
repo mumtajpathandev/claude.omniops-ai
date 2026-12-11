@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { SimConnector, SourceError, type Clock } from '@omniops/collector';
 import { createApp } from '../src/app.ts';
 import { devDirectory } from '../src/auth.ts';
-import { Store } from '../src/store.ts';
+import { testDb } from './helpers.ts';
 
 let t = Date.parse('2026-12-07T10:00:00Z');
 const clock: Clock = { now: () => t };
 const sim = new SimConnector({ clockNow: () => t });
-const store = new Store();
-const app = createApp({ store, directory: devDirectory(), clock, sleep: async (ms) => { t += ms; }, connectorFor: () => sim });
+const { router, db } = testDb();
+const app = createApp({ router, directory: devDirectory(), clock, sleep: async (ms) => { t += ms; }, connectorFor: () => sim });
 let base = '';
 
 before(async () => {
@@ -17,7 +17,7 @@ before(async () => {
   const a = app.server.address();
   base = `http://127.0.0.1:${typeof a === 'object' && a ? a.port : 0}`;
 });
-after(() => { app.server.close(); store.close(); });
+after(async () => { await app.idle(); app.server.close(); await db.close(); });
 
 async function call(who: string | null, method: string, path: string, body?: unknown) {
   const res = await fetch(base + path, {
@@ -140,7 +140,7 @@ test('GOV-003/004: an L5 initiator needs a different L5 to approve', async () =>
 
 test('JOB-029: three consecutive failed runs are recorded as a persistent failure in the audit log', async () => {
   const s = new SimConnector({ clockNow: () => t });
-  const local = createApp({ store, directory: devDirectory(), clock, sleep: async (ms) => { t += ms; }, connectorFor: () => s });
+  const local = createApp({ router, directory: devDirectory(), clock, sleep: async (ms) => { t += ms; }, connectorFor: () => s });
   await new Promise<void>((r) => local.server.listen(0, () => r()));
   const a = local.server.address();
   const b2 = `http://127.0.0.1:${typeof a === 'object' && a ? a.port : 0}`;

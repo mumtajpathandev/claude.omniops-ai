@@ -3,7 +3,7 @@
 The full rules are in the Master PRD (DEC-24, DEC-23). These are the steps.
 
 1. In Railway choose New Project, Deploy from GitHub repo, and pick this repository. Railway reads `railway.json` and the `Dockerfile`.
-2. Add a Volume mounted at `/data`. (Needed while the API serves from SQLite, which is today. Once the API is cut over to PostgreSQL the volume is no longer needed: see "Moving to managed PostgreSQL" below.)
+2. Add a Volume mounted at `/data`. (Needed while the API serves from SQLite, the default when `DATABASE_URL` is not set. With PostgreSQL the volume is not needed: see "Moving to managed PostgreSQL" below.)
 3. Set these variables on the service:
    - `OMNIOPS_DB` = `/data/omniops.sqlite`
    - `OMNIOPS_DEV_LOGIN` = `true`. The development login trusts a request header, so use it only for a private test and do not share the address. Production uses single sign-on instead.
@@ -15,9 +15,9 @@ The full rules are in the Master PRD (DEC-24, DEC-23). These are the steps.
 
 The prototype stays on GitHub Pages.
 
-## Moving to managed PostgreSQL (DEC-40)
+## Moving to managed PostgreSQL (DEC-40, release 1.2)
 
-The database layer is ready; the API's request handlers still use SQLite directly, so **this section prepares the database, it does not cut the API over yet**. A start with `DATABASE_URL` set loads the `pg` driver and then stops with a message saying the handlers are not moved. Details: `docs/database.md`.
+**With `DATABASE_URL` set the API serves every request from PostgreSQL.** Without it the API serves from SQLite (`OMNIOPS_DB`), with the same behaviour and the same answers as before, so you can move when you are ready and go back by unsetting the variable. Details: `docs/database.md`.
 
 1. In the Railway project choose New, Database, Add PostgreSQL (version 16). Railway creates `DATABASE_URL` on that service.
 2. Apply every migration, in order, from a Railway shell or your machine: `for f in db/migrations/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"; done`
@@ -26,8 +26,23 @@ The database layer is ready; the API's request handlers still use SQLite directl
    CREATE ROLE omniops_app_login LOGIN PASSWORD '...' IN ROLE omniops_app;
    CREATE ROLE omniops_platform_login LOGIN PASSWORD '...' IN ROLE omniops_platform;
    ```
-4. On the API service set `DATABASE_URL` to the `omniops_app_login` connection string and `PLATFORM_DATABASE_URL` to the `omniops_platform_login` one. A tenant on its own database gets its own variable, for example `VAULT_DB_ACME` for the reference `vault:db/acme`.
-5. Install the driver: `pnpm add pg` in `apps/api` (and commit the lockfile). The Dockerfile installs from the lockfile.
-6. After the cutover: remove the Volume and `OMNIOPS_DB`, keep the SQLite file until you have checked the data, and register each tenant in the tenant registry with a database target (all pooled tenants use `vault:db/pooled`, which is `DATABASE_URL`).
+4. Install the driver: run `pnpm add pg` in `apps/api` and commit `package.json` and `pnpm-lock.yaml`. `pg` is deliberately not in `package.json` until then (the SQLite run and CI do not need it), so the Dockerfile's `pnpm install --frozen-lockfile` installs it only once you have committed it. If `DATABASE_URL` is set and `pg` is missing, the API prints `... "pg" package is not installed. Run "pnpm add pg" ...` and exits with status 1.
+5. Railway variables on the API service:
+
+   | Variable | Value |
+   |---|---|
+   | `DATABASE_URL` | The connection string of `omniops_app_login`. Selects PostgreSQL. It is also the shared database, `vault:db/pooled` |
+   | `PLATFORM_DATABASE_URL` | The connection string of `omniops_platform_login` (tenant registry and platform audit). Default: `DATABASE_URL`, which only works if that role may read the registry, so set it |
+   | `VAULT_DB_<NAME>` | One per dedicated tenant database, for example `VAULT_DB_ACME` for the reference `vault:db/acme` |
+   | `OMNIOPS_DEV_LOGIN` | `true` only for a private test deployment. With it the dev tenants (`acme`, `globex`) are registered as pooled on first use. In production leave it unset and use single sign-on (`OMNIOPS_SESSION_SECRET`) |
+   | `OMNIOPS_SESSION_SECRET`, `OMNIOPS_APP_URL`, `VAULT_MAIL_RESEND` | As above |
+   | `OMNIOPS_DB`, `OMNIOPS_REGISTRY` | Ignored while `DATABASE_URL` is set. Remove them after the move |
+
+6. Create each tenant by inserting its registry entry, as the platform role (without one the tenant is answered `404 UNKNOWN_TENANT`; with `status = 'suspended'` it is answered `403 TENANT_SUSPENDED`, which is how you stop a tenant without deleting anything):
+   ```sql
+   INSERT INTO tenant_registry (tenant_id, tier, database_target, region, partition_key, status, encryption_key_ref)
+   VALUES ('acme', 'pooled', 'vault:db/pooled', 'eu-west', 'acme', 'active', 'kms:keys/acme');
+   ```
+7. Move existing SQLite data tenant by tenant with the router's move procedure (`docs/database.md`, "Moving a tenant between databases"): export from the SQLite file, import into PostgreSQL, compare counts and checksums. Keep the SQLite file and the Volume until you have checked the data, then remove them and `OMNIOPS_DB`.
 
 Backups: use the PostgreSQL service's backups for the shared database. A dedicated tenant's database has its own.

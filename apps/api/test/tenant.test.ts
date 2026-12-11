@@ -4,20 +4,21 @@ import { SimConnector } from '@omniops/collector';
 import { OutboxMailer } from '@omniops/notify';
 import { createApp } from '../src/app.ts';
 import { devDirectory } from '../src/auth.ts';
-import { Store } from '../src/store.ts';
+import { testDb } from './helpers.ts';
+import type { StorageRouter } from '../src/storage/router.ts';
 
 const t0 = Date.parse('2026-12-07T10:00:00Z');
 const box = new OutboxMailer();
-const store = new Store();
-const mk = (s: Store, d = devDirectory()) => createApp({ store: s, directory: d, clock: { now: () => t0 }, sleep: async () => {}, connectorFor: () => new SimConnector(), mailer: box });
-const app = mk(store);
+const { router, db } = testDb();
+const mk = (r: StorageRouter, d = devDirectory()) => createApp({ router: r, directory: d, clock: { now: () => t0 }, sleep: async () => {}, connectorFor: () => new SimConnector(), mailer: box });
+const app = mk(router);
 let base = '';
 before(async () => {
   await new Promise<void>((r) => app.server.listen(0, () => r()));
   const a = app.server.address();
   base = `http://127.0.0.1:${typeof a === 'object' && a ? a.port : 0}`;
 });
-after(() => { app.server.close(); store.close(); });
+after(async () => { await app.idle(); app.server.close(); await db.close(); });
 async function call(who: string, method: string, path: string, body?: unknown) {
   const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json', 'x-principal': who }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   return { status: res.status, body: await res.json() };
@@ -101,17 +102,18 @@ test('a provider this build cannot send with is accepted but reported, and deliv
 });
 
 test('bootstrap: administrators are seeded only once; a tenant with no granted roles starts with none', async () => {
-  const s = new Store();
-  const a = mk(s);
-  const b = mk(s);
-  const seeded = s.listGrants('acme').length;
+  const s = testDb();
+  const a = mk(s.router); await a.ready;
+  const b = mk(s.router); await b.ready;
+  const seeded = (await s.db.listGrants('acme')).length;
   assert.ok(seeded > 3, 'seeded from the directory');
-  s.grant('acme', 'chen', 'auditor');
-  const c = mk(s);
-  assert.equal(s.listGrants('acme').length, seeded + 1, 'a second app on the same store does not re-seed');
-  const bare = new Store();
-  mk(bare, new Map([['x', { id: 'x', tenantId: 'solo', role: 'L5' as const }], ['y', { id: 'y', tenantId: 'solo', role: 'L2' as const, roles: ['tenant-admin' as const] }]]));
-  assert.deepEqual(bare.listGrants('solo'), [{ userId: 'y', role: 'tenant-admin' }]);
-  for (const x of [a, b, c]) x.server.close();
-  s.close(); bare.close();
+  await s.db.grant('acme', 'chen', 'auditor');
+  const c = mk(s.router); await c.ready;
+  assert.equal((await s.db.listGrants('acme')).length, seeded + 1, 'a second app on the same store does not re-seed');
+  const bare = testDb();
+  const solo = mk(bare.router, new Map([['x', { id: 'x', tenantId: 'solo', role: 'L5' as const }], ['y', { id: 'y', tenantId: 'solo', role: 'L2' as const, roles: ['tenant-admin' as const] }]]));
+  await solo.ready;
+  assert.deepEqual(await bare.db.listGrants('solo'), [{ userId: 'y', role: 'tenant-admin' }]);
+  for (const x of [a, b, c, solo]) x.server.close();
+  await s.db.close(); await bare.db.close();
 });

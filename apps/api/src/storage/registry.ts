@@ -6,6 +6,8 @@ import { randomUUID } from 'node:crypto';
  * separate from every tenant's data. The PostgreSQL version is the tenant_registry table in
  * db/migrations/0003_control_plane.sql (PostgresTenantRegistry in postgres.ts).
  */
+/** The reference of the shared (pooled) database. It resolves to DATABASE_URL (PostgreSQL) or OMNIOPS_DB (SQLite) (storage/select.ts). */
+export const POOLED_TARGET = 'vault:db/pooled';
 export type Tier = 'pooled' | 'dedicated' | 'own-cloud';
 export type TenantStatus = 'active' | 'suspended' | 'offboarding';
 export interface TenantEntry {

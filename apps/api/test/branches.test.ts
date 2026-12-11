@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import { SimConnector, SourceError, type Clock, type Connector } from '@omniops/collector';
 import { createApp } from '../src/app.ts';
 import { devDirectory } from '../src/auth.ts';
-import { Store } from '../src/store.ts';
+import { testDb } from './helpers.ts';
 
 let t = Date.parse('2026-12-07T10:00:00Z');
 const clock: Clock = { now: () => t };
 const sim = new SimConnector({ clockNow: () => t });
 let broken = false;
-const store = new Store();
+const { router, db } = testDb();
 const app = createApp({
-  store, directory: devDirectory(), clock, sleep: async (ms) => { t += ms; },
+  router, directory: devDirectory(), clock, sleep: async (ms) => { t += ms; },
   connectorFor: (): Connector => { if (broken) throw new Error('connector exploded'); return sim; },
 });
 let base = '';
@@ -20,7 +20,7 @@ before(async () => {
   const a = app.server.address();
   base = `http://127.0.0.1:${typeof a === 'object' && a ? a.port : 0}`;
 });
-after(() => { app.server.close(); store.close(); });
+after(async () => { await app.idle(); app.server.close(); await db.close(); });
 
 async function raw(url: string, who: string | null, method: string, body?: string) {
   const res = await fetch(url, { method, headers: { 'content-type': 'application/json', ...(who ? { 'x-principal': who } : {}) }, ...(body === undefined ? {} : { body }) });
@@ -118,17 +118,17 @@ test('routing and errors: unknown paths, bad JSON, wrong methods, internal error
 });
 
 test('defaults: the real clock and the real sleep are used when none are injected', async () => {
-  const s = new Store();
+  const { router: realRouter, db: realDb } = testDb();
   const conn = new SimConnector();
   conn.put({ id: 'r1', updatedAt: Date.now() - 1000, data: { a: 1 } });
   conn.script.set(1, new SourceError('rate-limit', '429', 5));
-  const real = createApp({ store: s, directory: devDirectory(), connectorFor: () => conn });
+  const real = createApp({ router: realRouter, directory: devDirectory(), connectorFor: () => conn });
   await new Promise<void>((r) => real.server.listen(0, () => r()));
   const a = real.server.address();
   const b = `http://127.0.0.1:${typeof a === 'object' && a ? a.port : 0}`;
   const created = await raw(b + '/v1/types', 'elena', 'POST', JSON.stringify({ name: 'Real', source: 'AWS', fieldLines: 'a: Text' }));
   const run = await raw(`${b}/v1/types/${created.body.id}/runs`, 'gita', 'POST', '{}');
-  real.server.close(); s.close();
+  real.server.close(); await realDb.close();
   assert.equal(run.status, 201); assert.equal(run.body.created, 1); assert.equal(run.body.rateLimitResponses, 1);
   assert.ok(run.body.startedAt > Date.parse('2026-12-07T00:00:00Z'));
 });

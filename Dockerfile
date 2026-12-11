@@ -6,5 +6,5 @@ COPY . .
 RUN pnpm install --frozen-lockfile
 ENV NODE_ENV=production
 # Railway sets PORT. SQLite: mount a volume at /data and set OMNIOPS_DB=/data/omniops.sqlite so the database survives restarts.
-# PostgreSQL (docs/database.md): set DATABASE_URL instead; no volume is needed once the API is cut over.
+# PostgreSQL (docs/database.md, docs/deployment.md): commit `pnpm add pg` first, then set DATABASE_URL instead; no volume is needed.
 CMD ["node", "--disable-warning=ExperimentalWarning", "apps/api/src/main.ts"]

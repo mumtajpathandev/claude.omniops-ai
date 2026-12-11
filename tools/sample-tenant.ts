@@ -5,7 +5,8 @@ import { SimConnector } from '../packages/collector/src/index.ts';
 import { STANDARD, type Principal, type RoleName, type Tier } from '../packages/domain/src/index.ts';
 import { createApp } from '../apps/api/src/app.ts';
 import { DIRECTORY_KEY } from '../apps/api/src/people.ts';
-import type { Store } from '../apps/api/src/store.ts';
+import type { StorageRouter } from '../apps/api/src/storage/router.ts';
+import { ensureRegistered } from '../apps/api/src/tenancy.ts';
 
 /**
  * The dummy tenant "Acme Demo" (SMP-001 to SMP-008). Everything in it arrives through the real bulk upload flow:
@@ -228,23 +229,27 @@ export interface SeedResult {
   tenant: string; people: number; types: number; files: { name: string; bytes: number }[]; uploads: UploadOutcome[]; assets: Record<string, number>;
   scorecard: unknown; digest: string; outDir: string | null;
 }
-export interface SeedOptions { store: Store; /** Where the CSV files go. Omit to write none. */ outDir?: string; now?: () => number; log?: (line: string) => void }
+export interface SeedOptions { router: StorageRouter; /** Where the CSV files go. Omit to write none. */ outDir?: string; now?: () => number; log?: (line: string) => void }
 
 /** Removes the sample tenant and everything in it. Returns the number of rows removed. */
-export function removeDemoTenant(store: Store): number { return store.deleteTenant(DEMO_TENANT); }
+export async function removeDemoTenant(router: StorageRouter): Promise<number> {
+  await ensureRegistered(router, DEMO_TENANT, 'sample-data'); // a development tool: the sample tenant is pooled
+  return (await router.forTenant(DEMO_TENANT)).deleteTenant();
+}
 
 export async function seedDemoTenant(o: SeedOptions): Promise<SeedResult> {
-  const { store } = o;
+  const { router } = o;
   const clock = { now: o.now ?? (() => Date.now()) };
   const log = o.log ?? (() => {});
   const t0 = clock.now();
-  removeDemoTenant(store);
+  await removeDemoTenant(router);
+  const st = await router.forTenant(DEMO_TENANT);
 
   // The tenant and its people. The directory is also kept in the database, so the dev API can sign these people in (SMP-002).
   const principals = demoPrincipals();
-  store.putConfig(DEMO_TENANT, 'profile', { name: DEMO_NAME, sample: true, createdAt: new Date(t0).toISOString() });
-  store.putConfig(DEMO_TENANT, DIRECTORY_KEY, principals);
-  const app = createApp({ store, directory: new Map(principals.map((p) => [p.id, p])), clock, sleep: async () => {}, connectorFor: () => new SimConnector() });
+  await st.putConfig('profile', { name: DEMO_NAME, sample: true, createdAt: new Date(t0).toISOString() });
+  await st.putConfig(DIRECTORY_KEY, principals);
+  const app = createApp({ router, directory: new Map(principals.map((p) => [p.id, p])), clock, sleep: async () => {}, connectorFor: () => new SimConnector() });
   await new Promise<void>((r) => { app.server.listen(0, () => r()); });
   const addr = app.server.address();
   const base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
@@ -321,7 +326,7 @@ export async function seedDemoTenant(o: SeedOptions): Promise<SeedResult> {
     save('summary.json', JSON.stringify({ tenant: DEMO_TENANT, name: DEMO_NAME, uploads, scorecard }, null, 2));
     await app.idle();
     const assets: Record<string, number> = {};
-    for (const s of SPECS) assets[s.key] = store.listManaged(DEMO_TENANT, typeIds[s.key]!).length;
+    for (const s of SPECS) assets[s.key] = (await st.listManaged(typeIds[s.key]!)).length;
     return { tenant: DEMO_TENANT, people: principals.length, types: SPECS.length, files, uploads, assets, scorecard, digest: digest.body, outDir };
   } finally {
     await app.idle();

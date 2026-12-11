@@ -102,12 +102,12 @@ test('IDN-005, ROL-014: sign-in with PKCE, state and nonce; tenant chosen by ema
     idp.o.claims = (b) => { const { groups: _g, ...rest } = b; return rest; };
     assert.equal((await login(h, idp, 'ada@acme.example')).body.person.level, 'L3', 'the claim was absent, so the earlier groups stand');
     assert.ok((await h.call('dara', 'GET', '/v1/tenant/identity/people')).body.some((p: any) => p.id === 'acme:ada@acme.example' && p.lastSignInAt));
-    assert.ok(h.store.listAudit('acme').some((e) => e.action === 'identity.sign-in' && e.actor === 'acme:ada@acme.example'));
-    assert.ok(h.store.listAudit('acme').some((e) => e.action === 'identity.joiner'));
+    assert.ok((await h.db.listAudit('acme')).some((e) => e.action === 'identity.sign-in' && e.actor === 'acme:ada@acme.example'));
+    assert.ok((await h.db.listAudit('acme')).some((e) => e.action === 'identity.joiner'));
     // groups as a single string
     idp.o.claims = (b) => ({ ...b, groups: 'auditors' });
     assert.deepEqual((await login(h, idp, 'str@acme.example')).body.person.roles, ['auditor']);
-  } finally { h.close(); }
+  } finally { await h.close(); }
 });
 
 test('ROL-015: a group never lowers a role a tenant administrator gave; roles a group gave go when the group does', async () => {
@@ -121,19 +121,19 @@ test('ROL-015: a group never lowers a role a tenant administrator gave; roles a 
     idp.o.claims = (b) => ({ ...b, groups: [] });
     const again = await login(h, idp, 'pat@acme.example');
     assert.deepEqual([again.body.person.level, again.body.person.roles], ['L1', ['auditor']], 'level follows the groups; the hand-given role stays; the group-given one is removed');
-    assert.ok(h.store.listAudit('acme').some((e) => e.action === 'identity.access-changed' && /Roles removed because the group no longer applies: mcp-dashboard-admin/.test(e.detail)));
+    assert.ok((await h.db.listAudit('acme')).some((e) => e.action === 'identity.access-changed' && /Roles removed because the group no longer applies: mcp-dashboard-admin/.test(e.detail)));
     // idempotent: signing in again with the same groups changes nothing
-    const count = () => h.store.listAudit('acme').length;
-    const n = count();
+    const count = async () => (await h.db.listAudit('acme')).length;
+    const n = await count();
     await login(h, idp, 'pat@acme.example');
-    assert.equal(count() - n, 1, 'only the sign-in itself is audited; no access changed');
+    assert.equal(await count() - n, 1, 'only the sign-in itself is audited; no access changed');
     // changing the table re-checks everyone at once
     idp.o.claims = (b) => ({ ...b, groups: ['eng'] });
     assert.equal((await login(h, idp, 'pat@acme.example')).body.person.level, 'L3');
     const put = await h.call('dara', 'PUT', '/v1/tenant/identity', { ...OIDC_SETTINGS, groupMapping: [] });
     assert.equal(put.status, 200);
     assert.equal((await h.call('dara', 'GET', '/v1/tenant/identity/people')).body.find((p: any) => p.name === 'Ada Lovelace').level, 'L1', 'no group rows: everyone is a viewer again');
-  } finally { h.close(); }
+  } finally { await h.close(); }
 });
 
 test('IDN-006: sign-in failures, each refused with a plain reason', async () => {
@@ -157,12 +157,12 @@ test('IDN-006: sign-in failures, each refused with a plain reason', async () => 
       assert.equal(r.body.error.code, code, name);
       assert.match(r.body.error.message, re, name);
       assert.equal(r.body.token, undefined, name);
-      assert.equal(h.store.listConfigByPrefix('acme', 'idp-person:').length, 0, `${name}: nobody was created`);
-    } finally { h.close(); }
+      assert.equal((await h.db.listConfigByPrefix('acme', 'idp-person:')).length, 0, `${name}: nobody was created`);
+    } finally { await h.close(); }
   }
   // preferred_username as the email, and the algorithm ES256
   const idp = new FakeIdp({ keys, alg: 'ES256', claims: (b: any) => ({ ...b, email: undefined, preferred_username: 'Eve@acme.example' }) }); const h = await setup(idp);
-  try { assert.equal((await login(h, idp, 'eve@acme.example')).body.person.email, 'eve@acme.example'); } finally { h.close(); }
+  try { assert.equal((await login(h, idp, 'eve@acme.example')).body.person.email, 'eve@acme.example'); } finally { await h.close(); }
 });
 
 test('IDN-006: a state works once (replay), expires, and an unknown one is refused', async () => {
@@ -182,8 +182,8 @@ test('IDN-006: a state works once (replay), expires, and an unknown one is refus
     assert.equal(late.body.error.code, 'LOGIN_EXPIRED');
     // an expired attempt is cleaned up by the next start
     await h.call('', 'POST', '/v1/auth/oidc/start', { email: 'ada@acme.example' });
-    assert.equal(h.store.listConfigByPrefix('acme', 'oidc-pending:').length, 1);
-  } finally { h.close(); }
+    assert.equal((await h.db.listConfigByPrefix('acme', 'oidc-pending:')).length, 1);
+  } finally { await h.close(); }
 });
 
 test('IDN-005: start refuses what cannot sign in, and says why', async () => {
@@ -195,9 +195,9 @@ test('IDN-005: start refuses what cannot sign in, and says why', async () => {
     assert.equal((await post({ tenant: 'nowhere' })).body.error.code, 'NO_SSO');
     assert.equal((await post({ tenant: 'acme', email: 'x@other.example' })).body.error.code, 'WRONG_DOMAIN');
     // two tenants claiming one domain (cannot happen through the API) is refused rather than guessed
-    h.store.putConfig('globex', 'identity-settings', { ...OIDC_SETTINGS, defaultAccess: 'viewer' });
+    await h.db.putConfig('globex', 'identity-settings', { ...OIDC_SETTINGS, defaultAccess: 'viewer' });
     assert.equal((await post({ email: 'x@acme.example' })).body.error.code, 'AMBIGUOUS_DOMAIN');
-    h.store.putConfig('globex', 'identity-settings', { provider: 'none', allowedEmailDomains: [], groupMapping: [], defaultAccess: 'viewer', directory: { kind: 'none', syncIntervalMinutes: 60 } });
+    await h.db.putConfig('globex', 'identity-settings', { provider: 'none', allowedEmailDomains: [], groupMapping: [], defaultAccess: 'viewer', directory: { kind: 'none', syncIntervalMinutes: 60 } });
     // SAML is stored but cannot sign anyone in yet
     assert.equal((await h.call('zoe', 'PUT', '/v1/tenant/identity', { provider: 'saml-metadata-later', samlMetadataUrl: 'https://idp.globex.example/metadata', allowedEmailDomains: ['globex.example'] })).status, 200);
     const saml = await post({ tenant: 'globex' });
@@ -210,10 +210,10 @@ test('IDN-005: start refuses what cannot sign in, and says why', async () => {
     try {
       const r = await h2.call('', 'POST', '/v1/auth/oidc/start', { email: 'a@acme.example' });
       assert.equal(r.status, 502); assert.match(r.body.error.message, /different issuer/);
-    } finally { h2.close(); }
+    } finally { await h2.close(); }
     const h3 = await setup(new FakeIdp({ discovery: { issuer: ISSUER, authorization_endpoint: 'http://insecure.example/a', token_endpoint: `${ISSUER}/t`, jwks_uri: `${ISSUER}/j` } }));
-    try { assert.match((await h3.call('', 'POST', '/v1/auth/oidc/start', { email: 'a@acme.example' })).body.error.message, /authorization_endpoint/); } finally { h3.close(); }
-  } finally { h.close(); }
+    try { assert.match((await h3.call('', 'POST', '/v1/auth/oidc/start', { email: 'a@acme.example' })).body.error.message, /authorization_endpoint/); } finally { await h3.close(); }
+  } finally { await h.close(); }
 });
 
 test('SEC-005: with no client secret in the vault nobody signs in, and the administrator is told which reference; settings turned off later are honoured', async () => {
@@ -226,17 +226,17 @@ test('SEC-005: with no client secret in the vault nobody signs in, and the admin
     await h.call('dara', 'PUT', '/v1/tenant/identity', { provider: 'none' });
     const cb = await h.call('', 'POST', '/v1/auth/oidc/callback', { state: s.body.state, code: 'c' });
     assert.equal(cb.body.error.code, 'SSO_NOT_AVAILABLE');
-    h.store.deleteConfig('acme', 'identity-settings');
+    await h.db.deleteConfig('acme', 'identity-settings');
     const s2 = await h.call('', 'POST', '/v1/auth/oidc/start', { tenant: 'acme' });
     assert.equal(s2.status, 404);
-  } finally { h.close(); }
+  } finally { await h.close(); }
   // settings deleted between start and callback
   const h2 = await setup(new FakeIdp());
   try {
     const s = await h2.call('', 'POST', '/v1/auth/oidc/start', { email: 'ada@acme.example' });
-    h2.store.deleteConfig('acme', 'identity-settings');
+    await h2.db.deleteConfig('acme', 'identity-settings');
     assert.equal((await h2.call('', 'POST', '/v1/auth/oidc/callback', { state: s.body.state, code: 'c' })).body.error.code, 'SSO_NOT_AVAILABLE');
-  } finally { h2.close(); }
+  } finally { await h2.close(); }
 });
 
 test('SEC-001: the development login stays behind its guard; with it off only a signed session works', async () => {
@@ -246,12 +246,12 @@ test('SEC-001: the development login stays behind its guard; with it off only a 
     assert.equal((await h.call('', 'GET', '/v1/types', undefined, { authorization: 'Bearer omni1.fake.fake' })).status, 401);
     assert.equal((await h.call('', 'GET', '/v1/types', undefined, { authorization: 'Basic abc' })).status, 401);
     assert.equal((await h.call('', 'GET', '/v1/health')).status, 200);
-    h.store.putConfig('acme', 'identity-settings', { ...OIDC_SETTINGS, defaultAccess: 'viewer' });
+    await h.db.putConfig('acme', 'identity-settings', { ...OIDC_SETTINGS, defaultAccess: 'viewer' });
     const r = await login(h, idp, 'ada@acme.example');
     assert.equal((await h.call('', 'GET', '/v1/types', undefined, as(r.body.token))).status, 200);
     h.clock.t += 9 * 3600_000;
     assert.equal((await h.call('', 'GET', '/v1/types', undefined, as(r.body.token))).status, 401, 'the session expired');
-  } finally { h.close(); }
+  } finally { await h.close(); }
   const { identityModule } = await import('../src/identity/module.ts');
   assert.throws(() => identityModule({ fetch: idp.fetch, sessionSecret: 'short', redirectUri: 'x' }), /32 characters/);
 });

@@ -1,7 +1,7 @@
 import { programRollup, rollup as tierRollup, type Initiative, type InitiativeStatus, type SystemFacts, type Tier } from '@omniops/domain';
 import type { TypeDefinition } from '@omniops/catalog';
 import type { ExecutiveFacts } from '@omniops/notify';
-import type { Store } from './store.ts';
+import type { TenantStorage } from './storage/types.ts';
 
 /**
  * The executive scorecard, computed on the server from what the tenant has imported (SMP-004, SMP-005).
@@ -23,9 +23,9 @@ type Rows = { key: string; values: Record<string, string> }[];
 /** One imported row, read by column name. A blank or missing value is an empty string. */
 type Reader = (name: string) => string;
 
-function readers(store: Store, tenantId: string, t: TypeDefinition | undefined): Reader[] {
+async function readers(st: TenantStorage, t: TypeDefinition | undefined): Promise<Reader[]> {
   if (!t) return [];
-  const rows: Rows = store.listManaged(tenantId, t.id);
+  const rows: Rows = await st.listManaged(t.id);
   const idOf = new Map(t.fields.map((f) => [f.name.toLowerCase(), f.id]));
   // The identity column is the row's key, not one of its values.
   return rows.map((r) => (name: string) => { const id = idOf.get(name.toLowerCase()) ?? ''; return id === t.identityKey[0] ? r.key : (r.values[id] ?? ''); });
@@ -41,15 +41,15 @@ export interface ScorecardDetail {
 }
 
 /** The scorecard and its detail, or null when the tenant has imported none of the three kinds of data. */
-export function computeScorecard(store: Store, tenantId: string, nowMs: number): { scorecard: Scorecard; detail: ScorecardDetail } | null {
-  const types = store.listTypes(tenantId);
+export async function computeScorecard(st: TenantStorage, nowMs: number): Promise<{ scorecard: Scorecard; detail: ScorecardDetail } | null> {
+  const types = await st.listTypes();
   const of = (family: string) => types.find((t) => t.family === family);
   const sysType = of(FAMILY.systems), costType = of(FAMILY.costs), initType = of(FAMILY.initiatives);
   if (!sysType && !costType && !initType) return null;
   const today = new Date(nowMs).toISOString().slice(0, 10);
 
   const systems: SystemFacts[] = [];
-  for (const r of readers(store, tenantId, sysType)) {
+  for (const r of await readers(st, sysType)) {
     const tier = CRITICALITY_TIER[r('Criticality').toLowerCase()];
     if (tier === undefined) continue; // not tiered, so no standard to measure against
     const rto = r('DR met RTO');
@@ -64,14 +64,14 @@ export function computeScorecard(store: Store, tenantId: string, nowMs: number):
   const tiers = tierRollup(systems);
 
   // Spend is the most recent month that has cost lines, against that month's budget.
-  const lines = readers(store, tenantId, costType);
+  const lines = await readers(st, costType);
   const latest = lines.reduce((m, r) => (r('Month') > m ? r('Month') : m), '');
   const thisMonth = lines.filter((r) => r('Month') === latest);
   const spend = thisMonth.length
     ? { total: thisMonth.reduce((a, r) => a + (num(r('Monthly cost')) ?? 0), 0), budget: thisMonth.reduce((a, r) => a + (num(r('Monthly budget')) ?? 0), 0) }
     : null;
 
-  const initiatives: Initiative[] = readers(store, tenantId, initType).map((r) => {
+  const initiatives: Initiative[] = (await readers(st, initType)).map((r) => {
     const kind = KINDS.find((k) => k === r('Kind').toLowerCase()) ?? 'other';
     const status = STATUSES.find((s) => s === r('Status').toLowerCase()) ?? 'proposed';
     return {
@@ -94,16 +94,16 @@ export function computeScorecard(store: Store, tenantId: string, nowMs: number):
 }
 
 /** Recomputes the scorecard and stores it for the executive digest. A tenant with none of the data keeps what it had. Returns whether it wrote. */
-export function refreshScorecard(store: Store, tenantId: string, nowMs: number): boolean {
-  const c = computeScorecard(store, tenantId, nowMs);
+export async function refreshScorecard(st: TenantStorage, nowMs: number): Promise<boolean> {
+  const c = await computeScorecard(st, nowMs);
   if (!c) return false;
-  store.putScorecard(tenantId, c.scorecard);
+  await st.putScorecard(c.scorecard);
   return true;
 }
 
 /** What GET /v1/scorecard returns: the stored figures the digest uses, plus the detail behind them. */
-export function scorecardView(store: Store, tenantId: string, nowMs: number): Scorecard & { detail: ScorecardDetail | null } {
-  const c = computeScorecard(store, tenantId, nowMs);
-  const stored = store.getScorecard(tenantId) ?? c?.scorecard ?? { spend: null, saving: null, tiers: [], overdue: [] };
+export async function scorecardView(st: TenantStorage, nowMs: number): Promise<Scorecard & { detail: ScorecardDetail | null }> {
+  const c = await computeScorecard(st, nowMs);
+  const stored = (await st.getScorecard()) ?? c?.scorecard ?? { spend: null, saving: null, tiers: [], overdue: [] };
   return { ...stored, detail: c?.detail ?? null };
 }

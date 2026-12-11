@@ -84,10 +84,10 @@ test('IDN-009: a pull sync adds, changes and removes people idempotently, and re
     assert.equal(okta.calls.filter((c) => c.endsWith('after=3')).length, 1, 'the second page was followed');
 
     // idempotent: the same data again changes nothing and audits nothing
-    const audits = h.store.listAudit('acme').length;
+    const audits = (await h.db.listAudit('acme')).length;
     const r2 = await h.call('dara', 'POST', '/v1/tenant/identity/sync');
     assert.deepEqual([r2.body.counts.added, r2.body.counts.changed, r2.body.counts.unchanged, r2.body.counts.left], [0, 0, 8, 0]);
-    assert.equal(h.store.listAudit('acme').length, audits);
+    assert.equal((await h.db.listAudit('acme')).length, audits);
     assert.equal(r2.body.watermark, r1.body.startedAt, 'the watermark is the start of the last good run');
 
     // one changes (title, group), one leaves (absent), one is switched off in the directory: 2 of 8 is within the brake
@@ -116,7 +116,7 @@ test('IDN-009: a pull sync adds, changes and removes people idempotently, and re
     const r4 = await h.call('dara', 'POST', '/v1/tenant/identity/sync');
     assert.match(r4.body.errors[0], /allowed email domains/);
     assert.equal(r4.body.status, 'succeeded');
-  } finally { h.close(); }
+  } finally { await h.close(); }
 });
 
 test('IDN-009: a failed or suspicious read changes nothing and never advances the watermark', async () => {
@@ -153,7 +153,7 @@ test('IDN-009: a failed or suspicious read changes nothing and never advances th
     assert.match((await h.call('dara', 'POST', '/v1/tenant/identity/sync')).body.errors[0], /answered 401/);
     delete h.secrets['vault:okta/token'];
     assert.match((await h.call('dara', 'POST', '/v1/tenant/identity/sync')).body.errors[0], /not available in the vault/);
-  } finally { h.close(); }
+  } finally { await h.close(); }
 });
 
 test('IDN-009: only the latest 30 runs are kept; syncs fall due by their interval; two never overlap; nothing to pull is a plain refusal', async () => {
@@ -182,8 +182,8 @@ test('IDN-009: only the latest 30 runs are kept; syncs fall due by their interva
     assert.equal((await h.call('dara', 'GET', '/v1/tenant/identity/runs')).body.length, 30);
     assert.deepEqual(await idn.runSync('globex').then((r) => r.status), 'skipped');
     // another tenant's due list never includes tenants with no pull source
-    assert.equal(h.store.tenantsWithConfig('identity-settings').length, 1);
-  } finally { h.close(); }
+    assert.equal((await h.router.tenantsWithConfig('identity-settings')).length, 1);
+  } finally { await h.close(); }
 });
 
 test('IDN-009: Microsoft Graph sync reads users with managers, groups and members; guests are left out', async () => {
@@ -220,7 +220,7 @@ test('IDN-009: Microsoft Graph sync reads users with managers, groups and member
     assert.equal(t.ok, false); assert.equal(t.checks.find((c: any) => c.name === 'Directory connection').ok, false);
     h.secrets['vault:graph/secret'] = 'graph-secret'; token = true;
     assert.equal((await h.call('dara', 'POST', '/v1/tenant/identity/test')).body.checks.at(-1).ok, true);
-  } finally { h.close(); }
+  } finally { await h.close(); }
 });
 
 test('IDN-009: Google Workspace sync signs a service-account request with the key from the vault', async () => {
@@ -263,8 +263,8 @@ test('IDN-009: Google Workspace sync signs a service-account request with the ke
     try {
       await h2.call('dara', 'PUT', '/v1/tenant/identity', GOOGLE);
       assert.match((await h2.call('dara', 'POST', '/v1/tenant/identity/sync')).body.errors[0], /did not return an access token/);
-    } finally { h2.close(); }
-  } finally { h.close(); }
+    } finally { await h2.close(); }
+  } finally { await h.close(); }
 });
 
 test('IDN-004: the test button reports plain reasons for OIDC and for each directory source', async () => {
@@ -286,11 +286,11 @@ test('IDN-004: the test button reports plain reasons for OIDC and for each direc
     try {
       const r = (await down.call('dara', 'POST', '/v1/tenant/identity/test', OIDC_SETTINGS)).body;
       assert.equal(r.ok, false); assert.match(r.checks[0].message, /discovery document answered 404/);
-    } finally { down.close(); }
+    } finally { await down.close(); }
     const throwing = await harness({ fetch: async () => { throw new Error('connection refused'); }, secrets: SECRETS });
-    try { assert.match((await throwing.call('dara', 'POST', '/v1/tenant/identity/test', OIDC_SETTINGS)).body.checks[0].message, /could not be reached \(connection refused\)/); } finally { throwing.close(); }
+    try { assert.match((await throwing.call('dara', 'POST', '/v1/tenant/identity/test', OIDC_SETTINGS)).body.checks[0].message, /could not be reached \(connection refused\)/); } finally { await throwing.close(); }
     const notJson = await harness({ fetch: async () => ({ status: 200, headers: { get: () => null }, json: async () => { throw new Error('x'); }, text: async () => '' }), secrets: SECRETS });
-    try { assert.match((await notJson.call('dara', 'POST', '/v1/tenant/identity/test', OIDC_SETTINGS)).body.checks[0].message, /did not answer with JSON/); } finally { notJson.close(); }
+    try { assert.match((await notJson.call('dara', 'POST', '/v1/tenant/identity/test', OIDC_SETTINGS)).body.checks[0].message, /did not answer with JSON/); } finally { await notJson.close(); }
     // keys with nothing usable, and a provider without PKCE
     const odd: Fetch = async (url) => url.endsWith('openid-configuration')
       ? res(200, { issuer: ISSUER, authorization_endpoint: `${ISSUER}/a`, token_endpoint: `${ISSUER}/t`, jwks_uri: `${ISSUER}/j`, code_challenge_methods_supported: ['plain'] })
@@ -300,7 +300,7 @@ test('IDN-004: the test button reports plain reasons for OIDC and for each direc
       const r = (await h4.call('dara', 'POST', '/v1/tenant/identity/test', OIDC_SETTINGS)).body;
       assert.match(r.checks.find((c: any) => c.name === 'Signing keys (JWKS)').message, /no RS256 or ES256 key/);
       assert.match(r.checks.find((c: any) => c.name === 'PKCE').message, /does not offer PKCE S256/);
-    } finally { h4.close(); }
+    } finally { await h4.close(); }
     const empty: Fetch = async (url) => url.endsWith('openid-configuration') ? res(200, { issuer: ISSUER, authorization_endpoint: `${ISSUER}/a`, token_endpoint: `${ISSUER}/t`, jwks_uri: `${ISSUER}/j` }) : res(200, { keys: [] });
     const h5 = await harness({ fetch: empty, secrets: SECRETS });
     try { assert.match((await h5.call('dara', 'POST', '/v1/tenant/identity/test', OIDC_SETTINGS)).body.checks[1].message, /key set is empty/); } finally { h5.close(); }
@@ -316,5 +316,5 @@ test('IDN-004: the test button reports plain reasons for OIDC and for each direc
       h6.secrets['vault:okta/token'] = 'bad';
       assert.match((await h6.call('dara', 'POST', '/v1/tenant/identity/test', OKTA)).body.checks.at(-1).message, /answered 401/);
     } finally { h6.close(); }
-  } finally { h.close(); }
+  } finally { await h.close(); }
 });

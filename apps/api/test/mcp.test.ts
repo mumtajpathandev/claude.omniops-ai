@@ -3,17 +3,17 @@ import assert from 'node:assert/strict';
 import { SimConnector } from '@omniops/collector';
 import { createApp } from '../src/app.ts';
 import { devDirectory } from '../src/auth.ts';
-import { Store } from '../src/store.ts';
+import { testDb } from './helpers.ts';
 
-const store = new Store();
-const app = createApp({ store, directory: devDirectory(), connectorFor: () => new SimConnector() });
+const { router, db } = testDb();
+const app = createApp({ router, directory: devDirectory(), connectorFor: () => new SimConnector() });
 let base = '';
 before(async () => {
   await new Promise<void>((r) => app.server.listen(0, () => r()));
   const a = app.server.address();
   base = `http://127.0.0.1:${typeof a === 'object' && a ? a.port : 0}`;
 });
-after(() => { app.server.close(); store.close(); });
+after(async () => { await app.idle(); app.server.close(); await db.close(); });
 async function call(who: string, method: string, path: string, body?: unknown) {
   const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json', 'x-principal': who }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   return { status: res.status, body: await res.json() };

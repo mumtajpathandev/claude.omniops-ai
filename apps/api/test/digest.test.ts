@@ -4,7 +4,8 @@ import { SimConnector } from '@omniops/collector';
 import { OutboxMailer, type Mailer } from '@omniops/notify';
 import { createApp } from '../src/app.ts';
 import { devDirectory } from '../src/auth.ts';
-import { Store, type UploadRecord } from '../src/store.ts';
+import type { UploadRecord } from '../src/store.ts';
+import { testDb } from './helpers.ts';
 
 /** Weekly executive digest (DIG-001 to DIG-008). 2026-12-07 is a Monday in ISO week 2026-W50. */
 let now = Date.parse('2026-12-07T10:00:00Z');
@@ -12,11 +13,11 @@ const sim = new SimConnector({ clockNow: () => now });
 const box = new OutboxMailer();
 let failing = false;
 const mailer: Mailer = { send: (m) => (failing ? Promise.reject(new Error('smtp down')) : box.send(m)) };
-const store = new Store();
+const { router, db } = testDb();
 const directory = devDirectory();
 directory.set('nomail', { id: 'nomail', tenantId: 'acme', role: 'L2' });
 directory.set('yael', { id: 'yael', tenantId: 'globex', role: 'L4', roles: ['tenant-admin'], email: 'yael@globex.example' });
-const app = createApp({ store, directory, clock: { now: () => now }, sleep: async () => {}, connectorFor: () => sim, mailer, appUrl: 'https://omniops.test' });
+const app = createApp({ router, directory, clock: { now: () => now }, sleep: async () => {}, connectorFor: () => sim, mailer, appUrl: 'https://omniops.test' });
 let base = '';
 before(async () => {
   await new Promise<void>((r) => app.server.listen(0, () => r()));
@@ -24,7 +25,7 @@ before(async () => {
   base = `http://127.0.0.1:${typeof a === 'object' && a ? a.port : 0}`;
   sim.put({ id: 'x1', updatedAt: now - 60_000, data: { a: 1 } });
 });
-after(() => { app.server.close(); store.close(); });
+after(async () => { await app.idle(); app.server.close(); await db.close(); });
 
 async function call(who: string, method: string, path: string, body?: unknown) {
   const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json', 'x-principal': who }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -58,8 +59,8 @@ test('DIG-001: preview works at any level, says what is missing, and writes noth
 });
 
 test('DIG-002: figures come from this tenant only, with links built on the app address', async () => {
-  store.putScorecard('acme', { spend: { total: 1_240_000, budget: 1_300_000 }, saving: { verified: 41_500, target: 120_000 }, tiers: [{ tier: 0, systems: 6, meeting: 3 }, { tier: 1, systems: 6, meeting: 4 }], overdue: [{ id: 'i1', title: 'Rightsize search', dueDate: '2026-11-30' }] });
-  store.putScorecard('globex', { spend: { total: 10, budget: 20 }, saving: null, tiers: [], overdue: [] });
+  await db.putScorecard('acme', { spend: { total: 1_240_000, budget: 1_300_000 }, saving: { verified: 41_500, target: 120_000 }, tiers: [{ tier: 0, systems: 6, meeting: 3 }, { tier: 1, systems: 6, meeting: 4 }], overdue: [{ id: 'i1', title: 'Rightsize search', dueDate: '2026-11-30' }] });
+  await db.putScorecard('globex', { spend: { total: 10, budget: 20 }, saving: null, tiers: [], overdue: [] });
   const a = (await preview('aisha')).body;
   assert.match(a.body, /4\.6% under budget/); assert.match(a.body, /Tier 0: 3 of 6/); assert.match(a.body, /Rightsize search/);
   assert.ok(a.sections.every((s: { link: string }) => s.link.startsWith('https://omniops.test/#/')));
@@ -71,9 +72,9 @@ test('DIG-003: decisions are only what this person may decide; changes only what
   const ty = await call('elena', 'POST', '/v1/types', { name: 'Cache', source: 'AWS', fieldLines: 'a: Text' });
   await call('gita', 'POST', `/v1/types/${ty.body.id}/runs`, {});
   assert.equal((await call('chen', 'POST', '/v1/stale/x1/initiate', { reason: 'idle' })).status, 200);
-  store.putUpload({ id: 'up-d1', tenantId: 'acme', fileName: 'costs.csv', submittedBy: 'dara', submittedAt: '2026-12-07T09:00:00Z', status: 'pending' } as UploadRecord);
-  store.putUpload({ id: 'up-d2', tenantId: 'acme', fileName: 'old.csv', submittedBy: 'dara', submittedAt: '2026-12-01T09:00:00Z', status: 'approved' } as UploadRecord);
-  store.putUpload({ id: 'up-g1', tenantId: 'globex', fileName: 'globex.csv', submittedBy: 'yael', submittedAt: '2026-12-07T09:00:00Z', status: 'pending' } as UploadRecord);
+  await db.putUpload('acme', { id: 'up-d1', tenantId: 'acme', fileName: 'costs.csv', submittedBy: 'dara', submittedAt: '2026-12-07T09:00:00Z', status: 'pending' } as UploadRecord);
+  await db.putUpload('acme', { id: 'up-d2', tenantId: 'acme', fileName: 'old.csv', submittedBy: 'dara', submittedAt: '2026-12-01T09:00:00Z', status: 'approved' } as UploadRecord);
+  await db.putUpload('globex', { id: 'up-g1', tenantId: 'globex', fileName: 'globex.csv', submittedBy: 'yael', submittedAt: '2026-12-07T09:00:00Z', status: 'pending' } as UploadRecord);
   const text = async (who: string) => (await preview(who)).body.body as string;
   assert.match(await text('farid'), /2 items: Stale request for x1; Bulk upload costs\.csv/, 'an L5 who did not start either');
   assert.match(await text('elena'), /2 items/);

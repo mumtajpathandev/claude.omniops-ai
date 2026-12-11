@@ -22,14 +22,14 @@ test('IDN-005: providers that use HTTP Basic client authentication, odd endpoint
     const s = await h.call('', 'POST', '/v1/auth/oidc/start', { tenant: 'acme' });
     assert.match(s.body.authorizationUrl, /authorize\?tenant=acme&response_type=code/);
     assert.equal((await login(h, basic)).status, 200, 'Basic authentication reached the token endpoint');
-  } finally { h.close(); }
+  } finally { await h.close(); }
 
   const noToken = new FakeIdp({ noIdToken: true }); h = await harness({ fetch: noToken.fetch });
   try {
     await h.call('dara', 'PUT', '/v1/tenant/identity', OIDC_SETTINGS);
     const r = await login(h, noToken);
     assert.equal(r.status, 502); assert.match(r.body.error.message, /did not return an ID token/);
-  } finally { h.close(); }
+  } finally { await h.close(); }
 
   for (const [name, tokenAnswer, re] of [
     ['not JSON', async () => ({ status: 200, headers: { get: () => null }, json: async () => { throw new Error('x'); }, text: async () => '' }), /did not answer with JSON/],
@@ -43,14 +43,14 @@ test('IDN-005: providers that use HTTP Basic client authentication, odd endpoint
       await hh.call('dara', 'PUT', '/v1/tenant/identity', OIDC_SETTINGS);
       const r = await login(hh, idp);
       assert.equal(r.status, 502, name); assert.match(r.body.error.message, re, name);
-    } finally { hh.close(); }
+    } finally { await hh.close(); }
   }
   // two attempts in a row: the second start keeps the first's pending state; a malformed published key is not a match
   const idp = new FakeIdp(); h = await harness({ fetch: idp.fetch });
   try {
     await h.call('dara', 'PUT', '/v1/tenant/identity', OIDC_SETTINGS);
     await h.call('', 'POST', '/v1/auth/oidc/start', { email: 'a@acme.example' }); await h.call('', 'POST', '/v1/auth/oidc/start', { email: 'b@acme.example' });
-    assert.equal(h.store.listConfigByPrefix('acme', 'oidc-pending:').length, 2);
+    assert.equal((await h.db.listConfigByPrefix('acme', 'oidc-pending:')).length, 2);
     const k = makeKeys();
     const claims = { iss: ISSUER, aud: 'omniops-client', sub: 's', iat: NOW / 1000, exp: NOW / 1000 + 600, nonce: 'n' };
     const t = signJwt('RS256', k.rsa.priv, claims, { kid: 'rsa-1' });
@@ -61,8 +61,8 @@ test('IDN-005: providers that use HTTP Basic client authentication, odd endpoint
     try {
       const r = (await h2.call('dara', 'POST', '/v1/tenant/identity/test', OIDC_SETTINGS)).body;
       assert.match(r.checks.find((c: any) => c.name === 'Signing keys (JWKS)').message, /1 usable RS256 or ES256 key published/);
-    } finally { h2.close(); }
-  } finally { h.close(); }
+    } finally { await h2.close(); }
+  } finally { await h.close(); }
 });
 
 test('IDN-007: SCIM edge cases identity providers produce', async () => {
@@ -99,7 +99,7 @@ test('IDN-007: SCIM edge cases identity providers produce', async () => {
     // groups: members who have left are skipped; a person with no email can be in a group; bodies without members
     const g = await scim('POST', '/Groups', { displayName: 'Engineers', members: [{ value: 'plain' }, { value: id }] });
     assert.equal(g.status, 201);
-    assert.equal(h.store.getConfig<{ level: string }>('acme', 'idp-person:plain')!.level, 'L3');
+    assert.equal(((await h.db.getConfig('acme', 'idp-person:plain')) as { level: string } | null)!.level, 'L3');
     await ops('plain', [{ op: 'replace', path: 'active', value: false }]);
     const empty = await scim('POST', '/Groups', { displayName: 'Nobody', members: 'x' });
     assert.deepEqual(empty.body.members, []);
@@ -113,7 +113,7 @@ test('IDN-007: SCIM edge cases identity providers produce', async () => {
     const list = (await h.call('dara', 'GET', '/v1/tenant/identity/people')).body;
     const p = list.find((x: any) => x.id === 'acme:plain');
     assert.deepEqual([p.email, p.department, p.manager, p.active], [null, null, null, false]);
-  } finally { h.close(); }
+  } finally { await h.close(); }
 });
 
 type U = Record<string, any>;
@@ -134,12 +134,12 @@ test('IDN-009: sparse and unusual provider answers are read safely', async () =>
     assert.equal((await h.call('dara', 'GET', '/v1/tenant/identity/people')).body[0].level, 'L3');
     const again = (await h.call('dara', 'POST', '/v1/tenant/identity/sync')).body;
     assert.equal(again.counts.unchanged, 1);
-  } finally { h.close(); }
+  } finally { await h.close(); }
   h = await harness({ fetch: okta('not a list', 'nope', 'nope'), secrets });
   try {
     await h.call('dara', 'PUT', '/v1/tenant/identity', OKTA);
     assert.equal((await h.call('dara', 'POST', '/v1/tenant/identity/sync')).body.counts.read, 0);
-  } finally { h.close(); }
+  } finally { await h.close(); }
 
   // Graph: pages with no value list; a probe that finds a user
   const GRAPH = { ...base, directory: { kind: 'microsoft-graph', azureTenantId: 'acme.onmicrosoft.com', clientId: 'app', clientSecretRef: 'vault:graph/secret' } };
@@ -155,7 +155,7 @@ test('IDN-009: sparse and unusual provider answers are read safely', async () =>
     assert.match((await h.call('dara', 'POST', '/v1/tenant/identity/test')).body.checks.at(-1).message, /read a user/);
     delete h.secrets['vault:graph/secret'];
     assert.match((await h.call('dara', 'POST', '/v1/tenant/identity/sync')).body.errors[0], /Microsoft client secret \(vault:graph\/secret\) is not available/);
-  } finally { h.close(); }
+  } finally { await h.close(); }
 
   // Google: groups without a name, users and groups missing from the answer, a key that is not in the vault
   const GOOGLE = { ...base, directory: { kind: 'google-workspace', customerId: 'C01abc', adminEmail: 'admin@acme.example', serviceAccountRef: 'vault:g/key' } };
@@ -163,5 +163,5 @@ test('IDN-009: sparse and unusual provider answers are read safely', async () =>
   try {
     await h.call('dara', 'PUT', '/v1/tenant/identity', GOOGLE);
     assert.match((await h.call('dara', 'POST', '/v1/tenant/identity/sync')).body.errors[0], /Google service account key \(vault:g\/key\) is not available/);
-  } finally { h.close(); }
+  } finally { await h.close(); }
 });

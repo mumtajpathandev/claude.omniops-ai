@@ -4,7 +4,7 @@ import { SimConnector } from '@omniops/collector';
 import { createApp } from '../src/app.ts';
 import { devDirectory } from '../src/auth.ts';
 import { identityModule } from '../src/identity/module.ts';
-import { Store } from '../src/store.ts';
+import { testDb } from './helpers.ts';
 import { FakeIdp, NOW, OIDC_SETTINGS, harness } from './idp-fixture.ts';
 
 test('IDN-001, IDN-012: settings are for tenant administrators, validated, audited and emailed to every tenant administrator', async () => {
@@ -31,7 +31,7 @@ test('IDN-001, IDN-012: settings are for tenant administrators, validated, audit
     assert.equal(put.body.signIn.redirectUri, 'https://app.example/auth/callback');
     assert.ok(!JSON.stringify(put.body).includes('the-secret'));
     await h.app.idle();
-    const entry = h.store.listAudit('acme').find((e) => e.action === 'tenant.identity-config')!;
+    const entry = (await h.db.listAudit('acme')).find((e) => e.action === 'tenant.identity-config')!;
     assert.equal(entry.actor, 'dara'); assert.match(entry.detail, /Sign-in: oidc \(idp.acme.example\)\. Directory: none\. Domains: acme.example\. Group rows: 3/);
     assert.ok(!entry.detail.includes('vault:'), 'the audit text carries no credential reference either');
     const mails = h.box.sent.filter((m) => /identity config/.test(m.subject));
@@ -40,7 +40,7 @@ test('IDN-001, IDN-012: settings are for tenant administrators, validated, audit
     assert.equal(h.box.sent.filter((m) => m.to.endsWith('globex.example')).length, 0);
     assert.equal((await h.call('dara', 'GET', '/v1/tenant/identity/nowhere')).status, 404);
     assert.equal((await h.call('dara', 'DELETE', '/v1/tenant/identity')).status, 404);
-  } finally { h.close(); }
+  } finally { await h.close(); }
 });
 
 test('ARC-007: one domain belongs to one organisation; each tenant has its own settings', async () => {
@@ -53,7 +53,7 @@ test('ARC-007: one domain belongs to one organisation; each tenant has its own s
     assert.equal((await h.call('zoe', 'GET', '/v1/tenant/identity')).body.settings.allowedEmailDomains[0], 'globex.example');
     assert.equal((await h.call('dara', 'GET', '/v1/tenant/identity')).body.settings.groupMapping.length, 3);
     assert.equal((await h.call('dara', 'PUT', '/v1/tenant/identity', OIDC_SETTINGS)).status, 200, 'saving your own domain again is fine');
-  } finally { h.close(); }
+  } finally { await h.close(); }
 });
 
 test('ROL-012: giving the tenant administrator role through a group is handing out an administrator role, so only the super administrator may', async () => {
@@ -74,11 +74,11 @@ test('ROL-012: giving the tenant administrator role through a group is handing o
     assert.deepEqual(cb.body.person.roles, ['tenant-admin']);
     const asIvy = { authorization: `Bearer ${cb.body.token}` };
     assert.equal((await h.call('', 'GET', '/v1/tenant/identity', undefined, asIvy)).status, 200, 'the group-given administrator can open the settings');
-  } finally { h.close(); }
+  } finally { await h.close(); }
 });
 
 test('IDN-005: without the identity module none of it exists; with it, a person another instance signed in is recognised with their level', async () => {
-  const bare = createApp({ store: new Store(), directory: devDirectory(), connectorFor: () => new SimConnector() });
+  const bare = createApp({ router: testDb().router, directory: devDirectory(), connectorFor: () => new SimConnector() });
   await new Promise<void>((r) => bare.server.listen(0, () => r()));
   const a = bare.server.address(); const base = `http://127.0.0.1:${typeof a === 'object' && a ? a.port : 0}`;
   try {
@@ -87,15 +87,15 @@ test('IDN-005: without the identity module none of it exists; with it, a person 
     assert.equal(bare.identity, undefined);
   } finally { bare.server.close(); }
 
-  const idp = new FakeIdp(); const store = new Store();
-  const mk = () => createApp({ store, directory: devDirectory(), connectorFor: () => new SimConnector(), clock: { now: () => NOW }, secret: () => 'the-secret',
+  const idp = new FakeIdp(); const { router, db } = testDb();
+  const mk = () => createApp({ router, directory: devDirectory(), connectorFor: () => new SimConnector(), clock: { now: () => NOW }, secret: () => 'the-secret',
     identity: identityModule({ fetch: idp.fetch, sessionSecret: 'k'.repeat(40), redirectUri: 'https://app.example/auth/callback' }) });
   const one = mk(); const two = mk(); // two instances behind one database
   for (const app of [one, two]) await new Promise<void>((r) => app.server.listen(0, () => r()));
   const url = (app: ReturnType<typeof mk>) => { const x = app.server.address(); return `http://127.0.0.1:${typeof x === 'object' && x ? x.port : 0}`; };
   const post = (app: ReturnType<typeof mk>, path: string, body: unknown, headers: Record<string, string> = {}) => fetch(url(app) + path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: await r.json() }));
   try {
-    store.putConfig('acme', 'identity-settings', { ...OIDC_SETTINGS, defaultAccess: 'viewer' });
+    await db.putConfig('acme', 'identity-settings', { ...OIDC_SETTINGS, defaultAccess: 'viewer' });
     const s = await post(one, '/v1/auth/oidc/start', { email: 'ada@acme.example' });
     const code = idp.authorize(s.body.authorizationUrl, 'ada@acme.example');
     const cb = await post(one, '/v1/auth/oidc/callback', { state: s.body.state, code });
@@ -105,12 +105,12 @@ test('IDN-005: without the identity module none of it exists; with it, a person 
     assert.equal(r.status, 200);
     const denied = await post(two, '/v1/types', { name: 'X', fieldLines: 'a: Text' }, { authorization: `Bearer ${cb.body.token}` });
     assert.equal(denied.status, 403, 'L3 from the group table, not L5');
-    assert.equal(two.identity!.identify('acme:ada@acme.example')!.level, 'L3');
-    assert.equal(two.identity!.identify('acme:nobody'), undefined);
-    assert.equal(two.identity!.identify('nocolon'), undefined);
-    assert.equal(two.identity!.identify('globex:ada@acme.example'), undefined, 'the tenant in the id decides where to look');
+    assert.equal((await two.identity!.identify('acme:ada@acme.example'))!.level, 'L3');
+    assert.equal(await two.identity!.identify('acme:nobody'), undefined);
+    assert.equal(await two.identity!.identify('nocolon'), undefined);
+    assert.equal(await two.identity!.identify('globex:ada@acme.example'), undefined, 'the tenant in the id decides where to look');
     // a restart re-loads everyone still active into the directory
-    const three = mk(); assert.equal((await fetch(`${url(one)}/v1/health`)).status, 200);
-    assert.equal(three.identity!.identify('acme:ada@acme.example')!.tenantId, 'acme');
-  } finally { one.server.close(); two.server.close(); store.close(); }
+    const three = mk(); await three.ready; assert.equal((await fetch(`${url(one)}/v1/health`)).status, 200);
+    assert.equal((await three.identity!.identify('acme:ada@acme.example'))!.tenantId, 'acme');
+  } finally { one.server.close(); two.server.close(); await db.close(); }
 });

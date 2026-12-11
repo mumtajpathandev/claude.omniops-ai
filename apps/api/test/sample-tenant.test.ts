@@ -4,28 +4,29 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { SimConnector } from '@omniops/collector';
 import { createApp } from '../src/app.ts';
 import { devDirectory } from '../src/auth.ts';
-import { Store } from '../src/store.ts';
+import { testDb } from './helpers.ts';
 import { loadStoredDirectories } from '../src/people.ts';
 import { APPROVER, DEMO_NAME, DEMO_TENANT, SUBMITTER, SUPER_ADMIN, demoPrincipals, removeDemoTenant, seedDemoTenant, systemRow, toCsv, SYSTEM_COLS, type SeedResult } from '../../../tools/sample-tenant.ts';
 
 /** The dummy tenant "Acme Demo", built end to end through the real bulk upload flow (SMP-001 to SMP-008). */
 const NOW = Date.parse('2026-12-07T10:00:00Z');
 const OUT = '.sample/test-run';
-const store = new Store();
+const { router, db } = testDb();
 let r: SeedResult;
 let base = '';
 let server: { close(cb?: () => void): void };
+let idle: () => Promise<void> = async () => {};
 before(async () => {
   const logged: string[] = [];
-  r = await seedDemoTenant({ store, outDir: OUT, now: () => NOW, log: (l) => logged.push(l) });
+  r = await seedDemoTenant({ router, outDir: OUT, now: () => NOW, log: (l) => logged.push(l) });
   assert.ok(logged.length > 10);
   // The seed's own server is closed; this one has the demo people (stored by the seed) and the dev tenants side by side.
-  const again = createApp({ store, directory: loadStoredDirectories(devDirectory(), store), clock: { now: () => NOW }, sleep: async () => {}, connectorFor: () => new SimConnector() });
+  const again = createApp({ router, directory: await loadStoredDirectories(devDirectory(), router), clock: { now: () => NOW }, sleep: async () => {}, connectorFor: () => new SimConnector() });
   await new Promise<void>((res) => { again.server.listen(0, () => res()); });
   const a = again.server.address(); base = `http://127.0.0.1:${typeof a === 'object' && a ? a.port : 0}`;
-  server = again.server;
+  server = again.server; idle = again.idle;
 });
-after(() => { server.close(); store.close(); rmSync('.sample/test-run', { recursive: true, force: true }); });
+after(async () => { await idle(); server.close(); await db.close(); rmSync('.sample/test-run', { recursive: true, force: true }); });
 async function call(who: string, method: string, path: string, body?: unknown) {
   const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json', 'x-principal': who }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   return { status: res.status, body: await res.json() };
@@ -33,22 +34,22 @@ async function call(who: string, method: string, path: string, body?: unknown) {
 
 test('SMP-001: the tenant is labelled SAMPLE/DEMO and its people have levels, one super administrator, administrators, and a different L5 for each side of an upload', async () => {
   assert.match(DEMO_NAME, /SAMPLE/); assert.match(DEMO_NAME, /DEMO/);
-  assert.equal(store.getConfig<{ name: string; sample: boolean }>(DEMO_TENANT, 'profile')!.sample, true);
+  assert.equal(((await db.getConfig(DEMO_TENANT, 'profile')) as { name: string; sample: boolean } | null)!.sample, true);
   const people = demoPrincipals();
   assert.equal(r.people, people.length);
   assert.ok(people.every((p) => p.tenantId === DEMO_TENANT && p.id.startsWith('demo-') && p.email!.endsWith('@acme-demo.example')));
   assert.deepEqual([...new Set(people.map((p) => p.role))].sort(), ['L1', 'L2', 'L3', 'L4', 'L5']);
-  const grants = store.listGrants(DEMO_TENANT);
+  const grants = await db.listGrants(DEMO_TENANT);
   assert.deepEqual(grants.filter((g) => g.role === 'tenant-super-admin').map((g) => g.userId), [SUPER_ADMIN]);
   assert.equal(grants.filter((g) => g.role === 'tenant-admin').length, 2);
   assert.ok(grants.some((g) => g.role === 'auditor'));
   const l5 = people.filter((p) => p.role === 'L5').map((p) => p.id);
   assert.ok(l5.includes(SUBMITTER) && l5.includes(APPROVER) && (SUBMITTER as string) !== APPROVER);
-  for (const t of store.listTypes(DEMO_TENANT)) { assert.match(t.name, /^SAMPLE Acme Demo/); assert.ok(t.fields.some((f) => f.name === 'Data label' && f.managed), t.name); }
+  for (const t of await db.listTypes(DEMO_TENANT)) { assert.match(t.name, /^SAMPLE Acme Demo/); assert.ok(t.fields.some((f) => f.name === 'Data label' && f.managed), t.name); }
 });
 
-test('SMP-002: the types are user-defined, with managed and discovered fields marked, and nothing is written except through approved uploads', () => {
-  const types = store.listTypes(DEMO_TENANT);
+test('SMP-002: the types are user-defined, with managed and discovered fields marked, and nothing is written except through approved uploads', async () => {
+  const types = await db.listTypes(DEMO_TENANT);
   assert.deepEqual(types.map((t) => t.family).sort(), ['costs', 'initiatives', 'people', 'systems', 'teams']);
   const sys = types.find((t) => t.family === 'systems')!;
   assert.equal(sys.fields.find((f) => f.name === 'Cloud account')!.managed, undefined, 'discovered: only a source may set it');
@@ -56,8 +57,8 @@ test('SMP-002: the types are user-defined, with managed and discovered fields ma
   assert.deepEqual(sys.fields.find((f) => f.name === 'Criticality')!.choices, ['Critical', 'High', 'Medium', 'Low']);
   assert.equal(types.find((t) => t.family === 'costs')!.fields.find((f) => f.name === 'Monthly cost')!.sensitive, true);
   assert.deepEqual(r.assets, { teams: 8, people: 24, systems: 48, costs: 96, initiatives: 14 });
-  for (const t of types) assert.ok(store.listManaged(DEMO_TENANT, t.id).every((m) => Object.values(m.values).length > 0));
-  assert.ok(store.listManaged(DEMO_TENANT, sys.id).every((m) => m.values[sys.fields.find((f) => f.name === 'Data label')!.id] === 'SAMPLE / DEMO DATA'), 'every record says it is sample data');
+  for (const t of types) assert.ok((await db.listManaged(DEMO_TENANT, t.id)).every((m) => Object.values(m.values).length > 0));
+  assert.ok((await db.listManaged(DEMO_TENANT, sys.id)).every((m) => m.values[sys.fields.find((f) => f.name === 'Data label')!.id] === 'SAMPLE / DEMO DATA'), 'every record says it is sample data');
 });
 
 test('SMP-003: every upload went upload, preview, submit by one L5, approve by a different L5, applied, and left evidence', async () => {
@@ -111,7 +112,7 @@ test('SMP-003: 48 systems across tiers 0 to 3, some failing, some unproven, some
 
 test('SMP-004: the stored scorecard and the digest report the imported numbers', async () => {
   const sc = (await call('demo-vic', 'GET', '/v1/scorecard')).body;
-  assert.deepEqual(sc.tiers, store.getScorecard(DEMO_TENANT)!.tiers);
+  assert.deepEqual(sc.tiers, (await db.getScorecard(DEMO_TENANT))!.tiers);
   assert.ok(sc.spend.total > 0 && sc.spend.budget > 0);
   assert.equal(sc.saving.verified, 20350); assert.equal(sc.saving.target, 137100);
   assert.equal(sc.overdue.length, 3);
@@ -134,16 +135,16 @@ test('SMP-005: the sample tenant is invisible to every other tenant, and theirs 
   }
   assert.equal((await call('zoe', 'GET', `/v1/uploads/${r.uploads[0]!.id}`)).status, 404);
   // The old sample tenant (acme) keeps its own rows apart from the demo tenant.
-  assert.ok(store.listTypes('acme').every((t) => !t.name.startsWith('SAMPLE Acme Demo')));
-  assert.equal(store.getScorecard('acme'), null);
+  assert.ok((await db.listTypes('acme')).every((t) => !t.name.startsWith('SAMPLE Acme Demo')));
+  assert.equal(await db.getScorecard('acme'), null);
 });
 
 test('SMP-003: an L4 cannot slip sensitive cost fields into an upload, and a submitter cannot approve their own', async () => {
-  const costs = store.listTypes(DEMO_TENANT).find((t) => t.family === 'costs')!;
+  const costs = (await db.listTypes(DEMO_TENANT)).find((t) => t.family === 'costs')!;
   const pv = (await call('demo-ines', 'POST', `/v1/types/${costs.id}/upload-preview`, { fileName: 'c.csv', csv: 'Cost line ID,Monthly cost\nnew,1\n' })).body;
   assert.equal(pv.plan.counts.rejected, 1);
   assert.match(pv.rejectedCsv, /Only an L5 user can change a sensitive field/);
-  const sys = store.listTypes(DEMO_TENANT).find((t) => t.family === 'systems')!;
+  const sys = (await db.listTypes(DEMO_TENANT)).find((t) => t.family === 'systems')!;
   const sub = (await call(SUBMITTER, 'POST', `/v1/types/${sys.id}/uploads`, { fileName: 'x.csv', csv: toCsv(['System ID', 'Runbook age days'], [{ 'System ID': 'demo-sys-001', 'Runbook age days': '1' }]) })).body;
   assert.equal((await call(SUBMITTER, 'POST', `/v1/uploads/${sub.id}/approve`, {})).body.error.code, 'SELF_APPROVAL');
   assert.equal((await call('demo-vic', 'POST', `/v1/uploads/${sub.id}/approve`, {})).status, 403);
@@ -158,21 +159,21 @@ test('SMP-006: files go to the output folder, never into the repo; loading twice
   assert.equal(readFileSync(`${OUT}/03-systems.csv`, 'utf8').trim().split('\n').length, 49);
   assert.ok(JSON.parse(readFileSync(`${OUT}/summary.json`, 'utf8')).uploads.length === 9);
   // The other tenants' rows must survive a reload and a removal.
-  store.putType({ ...store.listTypes(DEMO_TENANT)[0]!, tenantId: 'acme', id: 'ty-mine', name: 'Mine' });
-  const again = await seedDemoTenant({ store, now: () => NOW });
+  await db.putType('acme', { ...(await db.listTypes(DEMO_TENANT))[0]!, tenantId: 'acme', id: 'ty-mine', name: 'Mine' });
+  const again = await seedDemoTenant({ router, now: () => NOW });
   assert.deepEqual(again.assets, r.assets);
   assert.equal(again.outDir, null);
-  assert.equal(store.listUploads(DEMO_TENANT).length, 9, 'the old runs were removed, not added to');
-  assert.ok(removeDemoTenant(store) > 100);
-  assert.equal(removeDemoTenant(store), 0);
-  assert.deepEqual(store.tenantsWithConfig('tenant-directory'), []);
-  assert.deepEqual(store.listTypes(DEMO_TENANT), []);
-  assert.deepEqual(store.listGrants(DEMO_TENANT), []);
-  assert.deepEqual(store.listUploads(DEMO_TENANT), []);
-  assert.deepEqual(store.listAudit(DEMO_TENANT), []);
-  assert.deepEqual(store.listNotifications(DEMO_TENANT, SUPER_ADMIN), []);
-  assert.equal(store.getScorecard(DEMO_TENANT), null);
-  assert.deepEqual(store.listTypes('acme').map((t) => t.id), ['ty-mine'], 'another tenant is untouched');
+  assert.equal((await db.listUploads(DEMO_TENANT)).length, 9, 'the old runs were removed, not added to');
+  assert.ok(await removeDemoTenant(router) > 100);
+  assert.equal(await removeDemoTenant(router), 0);
+  assert.deepEqual(await router.tenantsWithConfig('tenant-directory'), []);
+  assert.deepEqual(await db.listTypes(DEMO_TENANT), []);
+  assert.deepEqual(await db.listGrants(DEMO_TENANT), []);
+  assert.deepEqual(await db.listUploads(DEMO_TENANT), []);
+  assert.deepEqual(await db.listAudit(DEMO_TENANT), []);
+  assert.deepEqual(await db.listNotifications(DEMO_TENANT, SUPER_ADMIN), []);
+  assert.equal(await db.getScorecard(DEMO_TENANT), null);
+  assert.deepEqual((await db.listTypes('acme')).map((t) => t.id), ['ty-mine'], 'another tenant is untouched');
 });
 
 test('SMP-003: system facts honour each tier\'s own standard', () => {

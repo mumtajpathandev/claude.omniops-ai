@@ -1,7 +1,7 @@
 import type { TypeDefinition } from '@omniops/catalog';
 import type { RunRecord } from '@omniops/collector';
 import type { AuditEvent, StaleRecord } from '@omniops/domain';
-import type { Store } from './store.ts';
+import type { TenantStorage } from './storage/types.ts';
 
 /** Every sample row has an id that starts with this, which is how unloading finds it. */
 export const SAMPLE_PREFIX = 'sample-';
@@ -38,8 +38,8 @@ function run(typeId: string, n: number, now: number, state: RunRecord['state'], 
  * Loads a small, clearly labelled demo set: three asset types, a short run history and stale reviews in different states.
  * Running it again replaces the earlier sample rows, so it is safe to repeat. Real data is never touched.
  */
-export function loadSample(store: Store, nowMs: number): { rows: number } {
-  unloadSample(store);
+export async function loadSample(st: TenantStorage, nowMs: number): Promise<{ rows: number }> {
+  await unloadSample(st);
   const types = [
     type('redis', 'Cache - Redis', 'cache', 'AWS', 'Every 15 minutes', 8, ['name', 'version', 'nodes']),
     type('ec2', 'Virtual machine - EC2', 'compute', 'AWS', 'Hourly', 240, ['instance id', 'size', 'owner']),
@@ -56,14 +56,14 @@ export function loadSample(store: Store, nowMs: number): { rows: number } {
     id: `${SAMPLE_PREFIX}audit-${i}`, tenantId: SAMPLE_TENANT, at: new Date(nowMs - (i + 1) * HOUR).toISOString(), actor: s.initiatorId!,
     action: 'stale.initiate', target: s.assetId, detail: s.reason ?? '',
   }));
-  types.forEach((t) => store.putType(t));
-  runs.forEach((r) => store.putRun(r));
-  stale.forEach((s) => store.putStale(s));
-  audit.forEach((e) => store.addAudit(e));
+  for (const t of types) await st.putType(t);
+  for (const r of runs) await st.putRun(r);
+  for (const x of stale) await st.putStale(x);
+  for (const e of audit) await st.addAudit(e);
   return { rows: types.length + runs.length + stale.length + audit.length };
 }
 
-/** Removes every sample row and nothing else. */
-export function unloadSample(store: Store): { rows: number } {
-  return { rows: store.deleteByIdPrefix(SAMPLE_PREFIX) };
+/** Removes every sample row of this tenant and nothing else. */
+export async function unloadSample(st: TenantStorage): Promise<{ rows: number }> {
+  return { rows: await st.deleteByIdPrefix(SAMPLE_PREFIX) };
 }

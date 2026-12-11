@@ -59,8 +59,10 @@ jobs:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f db/tests/lifecycle.sql
   # DEC-40, ARC-025: the PostgreSQL adapter (apps/api/src/storage/postgres.ts) runs the same Storage contract tests as SQLite,
-  # against a real server, as the non-owner application role. The `pg` driver is not a dependency of the repository yet, so
-  # this job adds it for the run only (pnpm add). If it cannot be installed the job fails, it does not skip.
+  # against a real server, as the non-owner application role. The `pg` driver is not a dependency of the repository (the SQLite
+  # run and `pnpm run ci` do not need it; production adds it with `pnpm add pg`, docs/deployment.md), so this job adds it for the
+  # run only (pnpm add). If it cannot be installed the job fails, it does not skip.
+  # DBR-021: the same job then starts the API itself with DATABASE_URL and checks that it serves from PostgreSQL (release 1.2 cutover).
   postgres-adapter:
     runs-on: ubuntu-latest
     services:
@@ -93,3 +95,22 @@ jobs:
           OMNIOPS_TEST_DATABASE_URL: postgres://omniops_app_login:app@localhost:5432/postgres
           OMNIOPS_TEST_PLATFORM_DATABASE_URL: postgres://omniops_platform_login:platform@localhost:5432/postgres
         run: node --disable-warning=ExperimentalWarning --test apps/api/test/storage-postgres.test.ts
+      - name: The API serves from PostgreSQL when DATABASE_URL is set (tenants in the registry, row-level security, suspension)
+        env:
+          DATABASE_URL: postgres://omniops_app_login:app@localhost:5432/postgres
+          PLATFORM_DATABASE_URL: postgres://omniops_platform_login:platform@localhost:5432/postgres
+          OMNIOPS_DEV_LOGIN: 'true'
+          PORT: '18080'
+          PGPASSWORD: postgres
+        run: |
+          node --disable-warning=ExperimentalWarning apps/api/src/main.ts > api.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf localhost:18080/v1/health && break; sleep 1; done
+          call() { curl -s -H "x-principal: $1" -H 'content-type: application/json' -X "$2" "localhost:18080$3" ${4:+-d "$4"}; }
+          call elena POST /v1/types '{"name":"Redis","source":"AWS","fieldLines":"node: Text"}' | grep -q '"tenantId":"acme"'
+          test "$(call zoe GET /v1/types)" = "[]"
+          psql -h localhost -U postgres -Atc "select count(*) from types where tenant_id = 'acme'" | grep -qx 1
+          psql -h localhost -U postgres -Atc "select tier || ' ' || database_target from tenant_registry where tenant_id = 'acme'" | grep -qx 'pooled vault:db/pooled'
+          psql -h localhost -U postgres -c "update tenant_registry set status = 'suspended', status_reason = 'ci' where tenant_id = 'acme'"
+          call elena GET /v1/types | grep -q TENANT_SUSPENDED
+          test "$(call zoe GET /v1/types)" = "[]"
+          cat api.log

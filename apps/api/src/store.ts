@@ -236,5 +236,11 @@ export class Store {
       this.db.exec('COMMIT');
     } catch (e) { this.db.exec('ROLLBACK'); throw e; }
   }
+  /** Every tenant id that has at least one row in any table. Used once at startup to register the tenants of an existing SQLite file. */
+  tenantIds(): string[] {
+    const ids = new Set<string>();
+    for (const t of TENANT_TABLES) for (const r of this.db.prepare(`SELECT DISTINCT tenant_id FROM ${t.name}`).all()) ids.add(r.tenant_id as string);
+    return [...ids].sort();
+  }
   close(): void { this.db.close(); }
 }
