@@ -104,8 +104,9 @@ test('stale operations: every operation, wrong states and unknown assets', async
 });
 
 test('routing and errors: unknown paths, bad JSON, wrong methods, internal errors', async () => {
-  assert.equal((await call('elena', 'GET', '/other')).status, 404);
-  assert.equal((await call('elena', 'GET', '/')).status, 404);
+  // A GET outside /v1 is a page of the front end (static hosting, see static.test.ts); only other methods are unknown there.
+  assert.equal((await call('elena', 'POST', '/other')).status, 404);
+  assert.equal((await call('elena', 'POST', '/')).status, 404);
   assert.equal((await call('elena', 'GET', '/v1/nothing')).status, 404);
   assert.equal((await call('elena', 'GET', '/v1/types/')).status, 200, 'trailing slash is ignored');
   assert.equal((await call('omar', 'POST', '/v1/audit', {})).status, 404);

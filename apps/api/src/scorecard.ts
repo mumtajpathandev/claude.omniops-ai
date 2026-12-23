@@ -2,6 +2,7 @@ import { programRollup, rollup as tierRollup, type Initiative, type InitiativeSt
 import type { TypeDefinition } from '@omniops/catalog';
 import type { ExecutiveFacts } from '@omniops/notify';
 import type { TenantStorage } from './storage/types.ts';
+import { KEYS, type InitiativeRecord, type SystemRecord } from './live-sample.ts';
 
 /**
  * The executive scorecard, computed on the server from what the tenant has imported (SMP-004, SMP-005).
@@ -45,7 +46,10 @@ export async function computeScorecard(st: TenantStorage, nowMs: number): Promis
   const types = await st.listTypes();
   const of = (family: string) => types.find((t) => t.family === family);
   const sysType = of(FAMILY.systems), costType = of(FAMILY.costs), initType = of(FAMILY.initiatives);
-  if (!sysType && !costType && !initType) return null;
+  // The signed-in app keeps its own live records (APP-015, APP-016); they stand in when nothing of that kind was imported.
+  const liveSystems = sysType ? [] : (await st.listConfigByPrefix<SystemRecord>(KEYS.system)).map((r) => r.value);
+  const liveInitiatives = initType ? [] : (await st.listConfigByPrefix<InitiativeRecord>(KEYS.initiative)).map((r) => r.value);
+  if (!sysType && !costType && !initType && !liveSystems.length && !liveInitiatives.length) return null;
   const today = new Date(nowMs).toISOString().slice(0, 10);
 
   const systems: SystemFacts[] = [];
@@ -61,6 +65,7 @@ export async function computeScorecard(st: TenantStorage, nowMs: number): Promis
       criticalOverdue: num(r('Overdue critical fixes')), securityReviewDays: num(r('Security review age days')),
     });
   }
+  for (const l of liveSystems) systems.push({ id: l.id, name: l.name, tier: l.tier, team: l.team, ...l.facts });
   const tiers = tierRollup(systems);
 
   // Spend is the most recent month that has cost lines, against that month's budget.
@@ -79,7 +84,8 @@ export async function computeScorecard(st: TenantStorage, nowMs: number): Promis
       targetMonthly: num(r('Target monthly saving')) ?? 0, verifiedMonthly: num(r('Verified monthly saving')), status,
     };
   });
-  const program = initType ? programRollup(initiatives, today) : null;
+  for (const l of liveInitiatives) initiatives.push(l);
+  const program = initType || liveInitiatives.length ? programRollup(initiatives, today) : null;
   // programRollup counts what is overdue; asking it about one initiative at a time says which ones, without a second definition of "overdue".
   const overdue = initiatives.filter((i) => programRollup([i], today).overdue > 0)
     .map((i) => ({ id: i.id, title: i.title, dueDate: i.dueDate!, ...(i.ownerId ? { owner: i.ownerId } : {}) }));
@@ -90,6 +96,7 @@ export async function computeScorecard(st: TenantStorage, nowMs: number): Promis
     tiers: tiers.filter((t) => t.tier <= 1 && t.systems > 0).map((t) => ({ tier: t.tier as 0 | 1, systems: t.systems, meeting: t.meeting })),
     overdue,
   };
+  // Spend stays unknown (null) without cost lines: a system's monthly cost is not spend against a budget, so none is invented.
   return { scorecard, detail: { asOf: new Date(nowMs).toISOString(), systems: systems.length, tiers, program } };
 }
 

@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Document** | OmniOps AI Master Product Requirements Document (living master) |
-| **Version** | 5.0-draft.13 |
+| **Version** | 5.0-draft.14 |
 | **Status** | Draft for review — not yet approved |
-| **Date** | 11 December 2026 |
+| **Date** | 23 December 2026 |
 | **Owners** | TBD (product, architecture, governance) |
 | **Supersedes** | PRD v3.0 and PRD v4.0 (both retained unchanged in `docs/prd/archive/`) |
 | **Self-contained** | This document holds every requirement, decision, rule, table and status in full. No supporting document is needed to understand or build the product; supporting documents (architecture, design notes, reviews, ADRs, the prototype, the code) only illustrate it, and each must cite the requirement IDs below. If a supporting document and this one disagree, this one wins. |
@@ -755,6 +755,35 @@ Built in the prototype on sample data (two tenant screens in the Governance grou
 
 ---
 
+## 6J. Integrated application: sign-in, hosting and live routes (APP-001 to APP-022)
+
+The prototype stays as the offline sample preview. The product is a signed-in web app (`apps/web`) served by the API on the tenant's own data. Nothing here changes a rule owned elsewhere: every route calls the domain function that owns its rule (ROL-008).
+
+| ID | Requirement | Src |
+|---|---|---|
+| APP-001 | **Password sign-in.** `POST /v1/auth/login` takes email, password and realm (tenant or platform), checks the scrypt hash (SEC-009) and sets the session and CSRF cookies (SEC-010, SEC-014). The response carries the CSRF token and the person (APP-003). A wrong email, password or realm gives one plain message (SEC-012). Sign-in, failed sign-in and sign-out are audited in the person's tenant (the platform audit for operators, PLT-008). | NEW |
+| APP-002 | **Sign-out and sessions.** `POST /v1/auth/logout` revokes the session and clears the cookies. `GET /v1/auth/sessions` lists the person's own active sessions and `DELETE /v1/auth/sessions/:id` revokes one (SEC-011). The development header login, OIDC and SCIM keep working unchanged. | NEW |
+| APP-003 | **Who am I.** `GET /v1/me` returns id, name, email, realm, tenant (id, name, whether it holds sample data), level, roles including implied ones, a permissions summary (booleans per action for hiding controls; the server decides again on every request, ROL-008) and the CSRF token. | NEW |
+| APP-004 | **Hosting.** The API serves the built web app (`apps/web/dist`) at `/` and any path outside `/v1`, `/scim` and `/prototype`, as a single-page app, with `no-cache` for the page, immutable caching for content-hashed files, ETag and 304. API paths stay under `/v1` and `/scim/v2`. | NEW |
+| APP-005 | **Security headers.** The web page is sent with a strict Content-Security-Policy: scripts and styles only from this site's own files (no inline script or style), `connect-src 'self'`, no framing, no base tag; also `nosniff`, no referrer and, over https, HSTS. JSON answers are `no-store`. | NEW |
+| APP-006 | **Offline prototype.** `GET /prototype/` serves the existing single-file prototype unchanged. It makes no API calls (`connect-src 'none'`); its inline script is allowed by hash, and Google Fonts, which it already uses, is the only outside address. | NEW |
+| APP-007 | **Build.** The container build runs both front-end builds (the prototype's and the web app's) before the API starts; a missing web build is reported plainly by the page route (503) and never stops the API. | NEW |
+| APP-008 | **Operator routes.** `/v1/platform/*` answers only platform sessions (SEC-013). Any platform role lists tenants; creating a tenant needs platform administrator or super administrator (PLT-013). | NEW |
+| APP-009 | **Test accounts.** When seeding is on (SEC-015), the sample tenant "Acme Demo" gets one account per role and level: viewer L1, L3, L4, two L5, tenant administrator, tenant super administrator, agent administrator, auditor; and the platform realm gets a super administrator, an administrator and a support account. Passwords are random and strong, shown once in `docs/test-accounts.md` (with the banner "Test accounts only; never enable in production") and kept only as hashes. | NEW |
+| APP-010 | **Seeding is idempotent; rotation.** Starting again changes no existing account, grant or sample record. `node tools/test-accounts.ts` regenerates every test password, rewrites the document and the hashes, and ends the old sessions. | NEW |
+| APP-011 | **First platform administrator.** With `OMNIOPS_BOOTSTRAP_ADMIN_EMAIL` and `OMNIOPS_BOOTSTRAP_ADMIN_PASSWORD` set (from a secret store, never printed) and no platform super administrator yet, startup creates one (PLT-004). | NEW |
+| APP-012 | **Create tenant and invite.** `POST /v1/platform/tenants` registers a pooled tenant with no sample data and returns a single-use, seven-day invitation token for its first super administrator, who accepts it with `POST /v1/auth/accept-invitation` by choosing a name and a password. The token is stored only as a hash. | NEW |
+| APP-013 | **Sample data on the server.** When seeding is on, Acme Demo loads the prototype's facts as its own records (18 systems, 9 initiatives, 10 teams with three sources, 31 people, 4 commitments and 3 cost recommendations), flagged `sample: true`, and every list answer says so so a screen can show "SAMPLE DATA". A tenant created in production has none (PRN-013 applies: estimates stay estimates). | NEW; SMP-001 |
+| APP-014 | **Loading sample data twice changes nothing.** A marker record makes the load a no-op the second time; removing the sample leaves the tenant's other records alone. | NEW |
+| APP-015 | **Systems and tiers.** `GET /v1/systems`, `/v1/systems/:id` and `/v1/tiers/standard` return systems with their tier, the evaluated checks and verdict from the domain's tier rules, the roll-up per tier and runbook coverage (TIR-001 to TIR-010). | NEW |
+| APP-016 | **Initiatives.** `GET/POST /v1/initiatives`, `POST /v1/initiatives/:id/delegate|advance|verify` and `GET /v1/program/rollup` run the program rules (PRG-001 to PRG-008): handing out needs program.delegate, advancing needs the owner or program.delegate, verifying needs program.confirm and never the owner (FIN-003). | NEW |
+| APP-017 | **Teams and people.** `GET /v1/teams` returns teams with systems, cost, confirmation status and the data-health findings; `POST /v1/teams` edits or merges (team.edit) and `POST /v1/teams/:id/confirm` confirms or corrects (team.confirm); `GET /v1/people` returns work facts only (TEAM-001 to TEAM-016, PPL-002). | NEW |
+| APP-018 | **Ownership.** `GET /v1/ownership` returns owner status per system, coverage, unowned spend, orphaned critical systems and tag coverage; `POST /v1/ownership/:systemId/confirm|assign` records a confirmation or a new owner (OWN-001 to OWN-012). | NEW |
+| APP-019 | **Commitments and cost recommendations.** `GET /v1/commitments`, `GET/POST /v1/cost-recommendations` and `POST /v1/cost-recommendations/:id/accept|defer|reject|create-initiative` apply the domain's sizing and decision rules; everything is advice, nothing is bought (CMT-001 to CMT-014, SCP-001). | NEW |
+| APP-020 | **Trends.** `GET /v1/trends` computes monthly series from the tenant's own records (verified saving, initiatives started, changes in the audit trail); with no history it returns an empty list and says so (TRD-001 to TRD-010, PRN-002). | NEW |
+| APP-021 | **Audit.** Every change made through these routes writes an audit entry naming the person, the action and the target (SEC-006). | NEW |
+| APP-022 | **Tenant isolation.** Every live route reads and writes only through the storage of the signed-in person's own tenant (ARC-017, DBR-004); another tenant's record is simply not found. | NEW |
+
 ## 7. AI engineering review and recommendations
 
 | ID | Requirement | Src |
@@ -857,6 +886,13 @@ Built in the prototype on sample data (two tenant screens in the Governance grou
 | SEC-006 | Append-only audit covers role changes, integration and credential-scope changes, assessments, approvals, recommendations, PR creation, merge and deploy signals, schedule and agent-version changes, configuration, exports and notification delivery, traceable by tenant and correlation ID. | v3+v4 |
 | SEC-007 | Design controls to support customer audits. | v3 §13 |
 | SEC-008 | Integrations request least-privilege scopes, display granted permissions, and explain why each is needed. | v4 §11 |
+| SEC-009 | **Passwords.** A password is hashed with scrypt (node:crypto, per-password random salt, cost stored with the hash) and only the hash is kept. A password is never logged, returned, stored in plain text or placed in an audit entry. A chosen password has at least 12 characters. | NEW |
+| SEC-010 | **Session cookie.** A browser session is an HttpOnly, SameSite=Lax cookie (`omniops_session`), marked Secure whenever the request came over https, signed with a server secret, and valid for 8 hours. It holds a random id; the database holds only the hash of that id. | NEW |
+| SEC-011 | **Rotation and revocation.** Every sign-in issues a new session id and revokes the one presented. Sessions are rows in the tenant's own settings; signing out deletes the row at once, a person can list and revoke their own sessions, and replacing a password revokes that person's sessions. An expired, revoked or forged cookie is the same as no cookie. | NEW |
+| SEC-012 | **Throttle, lockout and no enumeration.** Five failed sign-ins for the same email and address within 15 minutes lock that pair for 15 minutes, and 30 from one address lock the address; the answer is a plain message with the wait. An unknown email, a wrong password and a wrong realm give the same answer in about the same time (a dummy hash is checked), so no one can learn which emails exist. Constant-time comparison is used for every secret. | NEW |
+| SEC-013 | **Realm separation.** A tenant session can never call a platform route and a platform session can never call a tenant route; either gets `REALM_MISMATCH`. The platform realm's accounts live in a reserved tenant no tenant user can reach (PLT-003, PLT-008). | NEW; DEC-39 |
+| SEC-014 | **CSRF.** A change (POST, PUT, PATCH, DELETE) authenticated by a cookie must carry the session's CSRF token in the `x-csrf-token` header and the same token in the `omniops_csrf` cookie (double submit), and any `Origin` header must be this site. Otherwise the answer is 403 `CSRF`. The header login, bearer tokens and SCIM are not cookie-authenticated and are not affected. | NEW |
+| SEC-015 | **Test credentials never in production.** Test accounts exist only for the owner's own development: they are created only when `OMNIOPS_SEED_TEST_ACCOUNTS=true` (default on only with the development login, or when the database is empty and `NODE_ENV` is not `production`), get random passwords shown once in `docs/test-accounts.md` and stored only as hashes, and are rotated with `node tools/test-accounts.ts`. A production deployment never enables them; its first administrator comes from `OMNIOPS_BOOTSTRAP_ADMIN_EMAIL` and `OMNIOPS_BOOTSTRAP_ADMIN_PASSWORD` (APP-011). | NEW |
 
 ---
 
@@ -934,6 +970,13 @@ Command: **Executive Scorecard**; **How OmniOps is doing**; **Trends**; Master D
 | UX-063 | Keyboard and focus | Everything works with the keyboard; dialogs trap focus and return it; typed figures keep focus and caret while totals update; errors are announced. | UX-009 |
 | UX-064 | Disclosure placement | The OmniOps interest notice is visible without scrolling on Renew or replace and inside both request dialogs. | LIC-016 |
 | UX-065 | Support access (tenant app, Platform group) | The page in PLT-022: answer heading, pending requests with who asked, why, how long and what they could see, Approve and Decline (tenant super administrator only; others read the page and see why the buttons are disabled), open grants with time left and End access now, history. Decisions are written to the tenant audit trail and to Platform audit | NEW |
+| UX-070 | Signed-in web app | `apps/web` is a dependency-free front end (plain ES modules, HTML, CSS, built by `node apps/web/build.mjs` into `apps/web/dist`) served by the API at `/`. It has no sample or offline mode: the offline prototype stays at `/prototype/`. | PRN-011 |
+| UX-071 | Sign-in screen | Email and password; "Sign in to your organisation" by default and a quiet "OmniOps staff" link for the platform realm. Labelled fields, errors announced in a live region, keyboard only. Lockout and throttle messages are the server's words. A session that ends returns to sign-in with a plain notice. | USE-001 |
+| UX-072 | No secrets in the browser | The session cookie is HttpOnly. The CSRF token is held in memory and the readable CSRF cookie, never in localStorage or sessionStorage. Only the colour-theme preference is stored locally. The page uses no inline script or style (strict content policy). | SEC-001 |
+| UX-073 | Identity from the server | Name, level, roles and permissions come from `/v1/me`; there is no demo-user switcher. Client checks only decide whether a button looks enabled and say why; the server decides every request and its refusal is shown in words. | ROL-015 |
+| UX-074 | Live data states | Every connected screen loads on navigation and after each write, with a loading state and a plain error state with Try again. An unreachable server shows a "cannot be reached" banner with Try again. | USE-001 |
+| UX-075 | Sample and not-connected labelling | A tenant that holds the labelled sample shows SAMPLE DATA in the top bar and on every screen whose response says so; a real tenant shows its name and LIVE. A screen with no backend yet is either absent or says "Coming soon (not connected yet)" and shows no figures. | PRN-011, UX-061 |
+| UX-076 | Realm separation in the interface | A platform (OmniOps staff) session sees only the Operator console navigation and no tenant screens; a tenant session never sees the console. | PLT-003 |
 
 ### 12.3 Agent Operations Center
 
@@ -1253,6 +1296,25 @@ Built in `db/migrations/0002` to `0004`, `db/tests/*.sql` and `apps/api/src/stor
 | `/scim/v2/Users`, `/scim/v2/Users/{id}`, `/scim/v2/Groups`, `/scim/v2/Groups/{id}` | Per-tenant bearer token | SCIM 2.0 create, read, replace, patch, delete, list with filter |
 | `GET /scim/v2/ServiceProviderConfig`, `GET /scim/v2/ResourceTypes` | Per-tenant bearer token | SCIM discovery |
 
+### 15.2 Application endpoints (APP-001 to APP-022)
+
+The full request and response shapes are in `docs/api-contract.md`. All JSON errors are `{ "error": { "code", "message" } }`.
+
+| Method and path | Who | What |
+|---|---|---|
+| `POST /v1/auth/login` | Public | Email, password and realm; sets the session and CSRF cookies (APP-001) |
+| `POST /v1/auth/logout`, `GET /v1/auth/sessions`, `DELETE /v1/auth/sessions/:id` | Signed in | Sign out; list and revoke own sessions (APP-002) |
+| `POST /v1/auth/accept-invitation` | Public, with the invitation token | Create the first tenant super administrator (APP-012) |
+| `GET /v1/me` | Signed in | The person, roles and permission summary (APP-003) |
+| `GET /v1/platform/tenants`, `POST /v1/platform/tenants` | Platform sessions; create needs platform administrator or above | List tenants; create one with an invitation (APP-008, APP-012) |
+| `GET /v1/systems`, `/v1/systems/:id`, `/v1/tiers/standard` | Any member | Systems with evaluated checks; the standard per tier (APP-015) |
+| `GET/POST /v1/initiatives`, `POST /v1/initiatives/:id/delegate`, `advance`, `verify`, `GET /v1/program/rollup` | Member; changes by program.delegate, owner or program.confirm | The cost-reduction program (APP-016) |
+| `GET/POST /v1/teams`, `POST /v1/teams/:id/confirm`, `GET /v1/people` | Member; edit by team.edit; confirm by team.confirm | Teams, data health, confirmation, people (APP-017) |
+| `GET /v1/ownership`, `POST /v1/ownership/:systemId/confirm`, `assign` | Member; confirm by team.confirm; assign by team.edit | Ownership and tag coverage (APP-018) |
+| `GET /v1/commitments`, `GET/POST /v1/cost-recommendations`, `POST /v1/cost-recommendations/:id/accept`, `defer`, `reject`, `create-initiative` | Member; decisions L3 or above; create-initiative by program.delegate | Commitment coverage and cost advice (APP-019) |
+| `GET /v1/trends` | Any member | Monthly series from the tenant's own records (APP-020) |
+| `GET /`, any non-API path, `GET /prototype/` | Public | The web app and the offline prototype (APP-004 to APP-006) |
+
 ## 16. Non-functional requirements
 
 | ID | Requirement | Src |
@@ -1485,6 +1547,7 @@ On 7 Dec 2026 the product owner asked that decisions be taken wherever needed an
 | 5.0-draft.11 | 8 Dec 2026 | Draft | Dark mode and accessibility pass (NFR-010 to 014, Appendix O); sample tenant built through bulk upload and server-side scorecard (SMP-001 to 008); per-tenant SSO, SCIM and directory sync (IDN-001 to 014, DEC-35); data architecture for the platform and each tenant (ARC-013 to 028, section 14.1); PostgreSQL as system of record and the three-layer attribute model (DEC-36 to 38); SOC 2 chosen first (DEC-28) |
 | 5.0-draft.12 | 8 Dec 2026 | Draft | Two audiences: Operator console for OmniOps staff with separate platform roles and sign-in (PLT-001 to 030, DEC-39); Commercial screens: plans, hosting choice priced, signups and requests, subscriptions, onboarding and offboarding, support, marketing content with claim rules (COM-001 to 040, DEC-41, DEC-42); database partitioned by tenant with a registry and router and an optional dedicated database (DBR-001 to 022, NFR-016, NFR-017, DEC-40); Licences and Renew or replace decision advisor with paid proof of concept and build offer (LIC-001 to 024, DEC-43); FUT-009 built |
 | 5.0-draft.13 | 11 Dec 2026 | Draft | Release 1.2 step one, the PostgreSQL cutover: the API's request handlers and the identity, SCIM, sync, scorecard and sample-data code use the asynchronous storage interface obtained once per request from the router (DBR-004, DBR-007); `DATABASE_URL` selects PostgreSQL, `OMNIOPS_DB` keeps SQLite; refusals for unknown, suspended and offboarding tenants are plain 4xx answers (DBR-006, DBR-017); DBR-021 status, section 14.1, Appendix N and 6D.1 updated |
+| 5.0-draft.14 | 23 Dec 2026 | Draft | The integrated, signed-in application: password sign-in with signed HttpOnly cookie sessions, CSRF, throttling and lockout, platform realm separation (SEC-009 to SEC-015); hosting of the web app and the offline prototype, test accounts, bootstrap administrator, tenant invitation, server-side sample data and the live tenant routes (APP-001 to APP-022, section 6J, section 15.2). |
 
 ## Appendix A — Proposed default schedule profile (JOB-002)
 

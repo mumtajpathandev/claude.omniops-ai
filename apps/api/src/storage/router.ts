@@ -76,6 +76,8 @@ export class StorageRouter {
   }
 
   /** Tenants that have a setting with this key: a lookup that must find the tenant first (sign-in by email domain). Reads each active tenant on its own database. */
+  /** Every registry entry, for the operator console's tenant list (APP-012). */
+  async listEntries(): Promise<TenantEntry[]> { return this.registry.list(); }
   async tenantsWithConfig(key: string): Promise<string[]> {
     const out: string[] = [];
     for (const e of await this.registry.list()) {

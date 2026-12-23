@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import {
   approve, auditEvent, authorize, initiate, onEvidenceChanged, protect, reject, unlock, withdraw, revoke,
   directRolesOf, hasRole, ROLE_NAMES, ROLE_RANK, type Action, type AuditEvent, type Principal, type Result, type RoleName, type StaleRecord, type Transition,
@@ -23,6 +23,12 @@ import type { TenantStorage } from './storage/types.ts';
 import { ensureRegistered, refusalOf } from './tenancy.ts';
 import type { IdentityFactory, IdentityModule } from './identity/module.ts';
 import { refreshScorecard, scorecardView } from './scorecard.ts';
+import { HttpError } from './http-error.ts';
+import { SAMPLE_TENANT_ID, bootstrapPlatformAdmin, principalOf, seedTestAccounts, type SeededAccount } from './accounts.ts';
+import { createWebAuth, type Reply, type WebSession } from './web-auth.ts';
+import { liveRoute } from './live.ts';
+import { loadLiveSample } from './live-sample.ts';
+import { serveStatic, type StaticOptions } from './static.ts';
 
 export interface Deps {
   /**
@@ -56,11 +62,21 @@ export interface Deps {
    * (on unless devLogin is false). Production on PostgreSQL leaves it off: tenants exist only through registry entries (docs/database.md, DBR-004).
    */
   autoRegister?: boolean;
-}
-
-class HttpError extends Error {
-  status: number; code: string;
-  constructor(status: number, code: string, message: string) { super(message); this.status = status; this.code = code; }
+  /** Signs browser session cookies. At least 32 characters; left out, a random secret lasts until the process restarts (sessions then end). */
+  sessionSecret?: string;
+  /**
+   * Startup seeding for development and test deployments only (APP-009, APP-013). `testAccounts` creates one sign-in per role of the sample tenant, with random
+   * passwords handed once to `onAccountsCreated`, and loads the labelled SAMPLE data into it. Never set it in production.
+   */
+  seeding?: { testAccounts: boolean; onAccountsCreated?: (created: SeededAccount[]) => void | Promise<void> };
+  /** Creates the first platform super administrator from the environment when none exists (APP-011). The password is never printed. */
+  bootstrapAdmin?: { email: string; password: string };
+  /** Behind a trusted proxy (Railway): take the client address and the scheme from X-Forwarded-*. */
+  trustProxy?: boolean;
+  /** Force the Secure flag on cookies. Default: set when the request came over https. */
+  secureCookies?: boolean;
+  /** Where the built front end and the prototype are; the defaults are apps/web/dist and apps/prototype/index.html. */
+  hosting?: StaticOptions;
 }
 
 const MIN = 60_000;
@@ -77,6 +93,8 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
   const leases = new LeaseStore(clock);
   const failures = new FailureTracker(3);
   const nowDate = () => new Date(clock.now());
+  const secret = deps.sessionSecret && deps.sessionSecret.length >= 32 ? deps.sessionSecret : randomBytes(32).toString('hex');
+  const web = createWebAuth({ router, directory, now: () => clock.now(), secret, appUrl: deps.appUrl ?? '', trustProxy: deps.trustProxy === true, ...(deps.secureCookies !== undefined ? { secureCookies: deps.secureCookies } : {}) });
 
   const mailer = deps.mailer ?? new OutboxMailer();
 
@@ -122,6 +140,13 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
       if ((await st.listGrants()).length) continue;
       for (const d of [...directory.values()].filter((x) => x.tenantId === t)) for (const r of directRolesOf(d)) await st.grant(d.id, r);
     }
+    if (deps.seeding?.testAccounts) {
+      const made = await seedTestAccounts({ router, directory, now: nowDate });
+      await loadLiveSample(await router.forTenant(SAMPLE_TENANT_ID), clock.now());
+      if (made.length) await deps.seeding.onAccountsCreated?.(made);
+    }
+    if (deps.bootstrapAdmin) await bootstrapPlatformAdmin(router, deps.bootstrapAdmin.email, deps.bootstrapAdmin.password, nowDate);
+    await web.hydrate();
     await idn?.hydrate();
   })();
   ready.catch((e) => { console.error('Startup failed; every request except /v1/health will answer 500 until the server is restarted:', e); });
@@ -157,7 +182,7 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
     throw new HttpError(404, 'NO_EVIDENCE', 'No collected evidence for this asset.');
   }
 
-  async function route(req: IncomingMessage, body: any): Promise<{ status: number; json: unknown }> {
+  async function route(req: IncomingMessage, body: any): Promise<Reply> {
     const url = new URL(req.url!, 'http://x');
     const path = url.pathname.replace(/\/+$/, '') || '/';
     const method = req.method!;
@@ -169,8 +194,25 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
       const r = await idn.publicRoute({ method, path, query: url.searchParams, headers: req.headers, body });
       if (r) return r;
     }
-    const pid = idn?.bearerPrincipal(req.headers['authorization']) ?? (deps.devLogin === false ? undefined : req.headers['x-principal']);
-    let found = typeof pid === 'string' ? directory.get(pid) : undefined;
+    const seg = path.split('/').filter(Boolean); // ['v1', ...]
+    // Password sign-in, sign-out, sessions and invitations (APP-001 to APP-003).
+    if (seg[0] === 'v1' && seg[1] === 'auth') { const r = await web.route(req, method, seg, body); if (r) return r; }
+    const bearer = idn?.bearerPrincipal(req.headers['authorization']);
+    // A signed-in browser session; the header login is only looked at when there is neither a bearer token nor a session (SEC-010).
+    const session: WebSession | undefined = bearer === undefined ? await web.authenticate(req) : undefined;
+    if (session) web.checkCsrf(req, method, session);
+    if (seg[0] === 'v1' && seg[1] === 'platform') {
+      if (!session && !(typeof bearer === 'string' || (deps.devLogin !== false && typeof req.headers['x-principal'] === 'string'))) throw new HttpError(401, 'UNAUTHENTICATED', 'Sign in to the platform first.');
+      if (!session || session.account.realm !== 'platform') throw new HttpError(403, 'REALM_MISMATCH', 'Operator routes are for platform sign-in only.');
+      return web.platformRoute(session, method, seg, body);
+    }
+    if (session?.account.realm === 'platform') {
+      if (seg[0] === 'v1' && seg[1] === 'me' && seg.length === 2 && method === 'GET') return { status: 200, json: await web.meView(session.account, null, session.record) };
+      throw new HttpError(403, 'REALM_MISMATCH', 'A platform sign-in cannot use tenant routes.');
+    }
+    const pid = bearer ?? (session ? undefined : (deps.devLogin === false ? undefined : req.headers['x-principal']));
+    let found = session ? principalOf(session.account) : typeof pid === 'string' ? directory.get(pid) : undefined;
+    if (session && !directory.has(found!.id)) directory.set(found!.id, found!);
     if (!found && typeof pid === 'string') {
       const who = await (deps.identify ?? idn?.identify)?.(pid);
       if (who) { found = { id: pid, tenantId: who.tenantId, role: who.level ?? 'L1', ...(who.email ? { email: who.email } : {}) }; directory.set(pid, found); }
@@ -179,7 +221,6 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
     // One request, one storage handle, bound to the person's own tenant (DBR-004). A refusal here ends the request with a plain reason.
     const st = await storageOf(found.tenantId);
     const p = await resolve(st, found);
-    const seg = path.split('/').filter(Boolean); // ['v1', ...]
     if (seg[0] !== 'v1') throw new HttpError(404, 'NOT_FOUND', 'Not found.');
     if (idn) { const r = await idn.authedRoute(p, st, { method, path, query: url.searchParams, headers: req.headers, body }); if (r) return r; }
 
@@ -349,6 +390,12 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
 
     // The scorecard is computed from the tenant's imported data and is readable by any signed-in member of that tenant (SMP-005).
     if (seg[1] === 'scorecard' && seg.length === 2 && method === 'GET') { need(p, 'view', p.tenantId); return { status: 200, json: await scorecardView(st, clock.now()) }; }
+    if (seg[1] === 'me' && seg.length === 2 && method === 'GET') {
+      const who = session?.account ?? { id: p.id, name: p.id, email: p.email ?? '', realm: 'tenant' as const, tenantId: p.tenantId, level: p.role, platformRole: null };
+      return { status: 200, json: await web.meView(who, p, session?.record ?? null) };
+    }
+    const live = await liveRoute({ p, st, seg, method, body, query: url.searchParams, now: nowDate, audit: (e) => audit(st, e), need: (a, x) => need(p, a, p.tenantId, x ?? {}) });
+    if (live) return live;
     if (seg[1] === 'audit' && method === 'GET') { need(p, 'audit.read', p.tenantId); return { status: 200, json: await st.listAudit() }; }
     throw new HttpError(404, 'NOT_FOUND', 'Not found.');
   }
@@ -674,22 +721,28 @@ export function createApp(deps: Deps): { server: Server; sink: RecordSink; water
   }
 
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
+    // Pages and files for the front end; the API paths never get here (APP-004).
+    if (await serveStatic(req, res, { https: (r) => deps.secureCookies ?? (r.socket as { encrypted?: boolean }).encrypted === true, ...deps.hosting })) return;
     const chunks: string[] = []; let size = 0;
     await new Promise<void>((resolve) => { req.on('data', (c: unknown) => { const t = String(c); size += t.length; if (size <= MAX_BODY) chunks.push(t); }); req.on('end', () => resolve()); });
-    if (size > MAX_BODY) { res.writeHead(413, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { code: 'TOO_LARGE', message: 'The request is larger than 15 MB. Split the file.' } })); return; }
+    const send = (status: number, json: unknown, headers: Record<string, string | string[]> = {}): void => {
+      res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers });
+      res.end(JSON.stringify(json));
+    };
+    if (size > MAX_BODY) { send(413, { error: { code: 'TOO_LARGE', message: 'The request is larger than 15 MB. Split the file.' } }); return; }
     let status = 500; let json: unknown = { error: { code: 'INTERNAL', message: 'Something went wrong.' } };
+    let headers: Record<string, string | string[]> = {};
     try {
       const raw = chunks.join('');
       const body = raw ? JSON.parse(raw) : {};
-      ({ status, json } = await route(req, body));
+      ({ status, json, headers = {} } = await route(req, body));
     } catch (e) {
-      if (e instanceof HttpError) { status = e.status; json = { error: { code: e.code, message: e.message } }; }
+      if (e instanceof HttpError) { status = e.status; json = { error: { code: e.code, message: e.message } }; headers = e.headers; }
       else if (e instanceof RoutingError) { const r = refusalOf(e); status = r.status; json = { error: { code: r.code, message: r.message } }; if (r.status >= 500) console.error(e); }
       else if (e instanceof SyntaxError) { status = 400; json = { error: { code: 'BAD_JSON', message: 'The request body is not valid JSON.' } }; }
       else { console.error(e); }
     }
-    res.writeHead(status, { 'content-type': 'application/json' });
-    res.end(JSON.stringify(json));
+    send(status, json, headers);
   });
   return { server, sink, watermarks, failures, mailer, identity: idn, ready, idle: async () => { await ready; await Promise.all([...inflight]); } };
 }

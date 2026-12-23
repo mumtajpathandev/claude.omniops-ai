@@ -46,3 +46,17 @@ The prototype stays on GitHub Pages.
 7. Move existing SQLite data tenant by tenant with the router's move procedure (`docs/database.md`, "Moving a tenant between databases"): export from the SQLite file, import into PostgreSQL, compare counts and checksums. Keep the SQLite file and the Volume until you have checked the data, then remove them and `OMNIOPS_DB`.
 
 Backups: use the PostgreSQL service's backups for the shared database. A dedicated tenant's database has its own.
+
+## Signing in with email and password (APP-001 to APP-012, SEC-009 to SEC-015)
+
+The API serves the web app at `/` (built by `node apps/web/build.mjs`, run by the Dockerfile together with `node apps/prototype/build.cjs`) and the offline sample prototype at `/prototype/`. People sign in with an email and a password; sessions are signed HttpOnly cookies.
+
+| Variable | Meaning |
+|---|---|
+| `OMNIOPS_SESSION_SECRET` | 32+ characters. Signs the session cookies. Required in production; without it sessions end on every restart |
+| `OMNIOPS_BOOTSTRAP_ADMIN_EMAIL`, `OMNIOPS_BOOTSTRAP_ADMIN_PASSWORD` | Creates the first platform super administrator when there is none (read from the secret store; never printed). That person signs in with the *platform* realm and creates tenants; each new tenant gets a single-use invitation for its super administrator and starts with no sample data |
+| `OMNIOPS_SEED_TEST_ACCOUNTS` | `true` creates the test accounts and loads the labelled SAMPLE data into the tenant `acme` ("Acme Demo"). Default: on only with `OMNIOPS_DEV_LOGIN=true`, or when the database holds no accounts and `NODE_ENV` is not `production`. **Never enable in production.** Passwords are written once to `docs/test-accounts.md` (`OMNIOPS_TEST_ACCOUNTS_FILE` changes the path) and stored only as hashes. On a hosted test deployment the file is inside the container: run `node tools/test-accounts.ts` against its database (with `DATABASE_URL` or `OMNIOPS_DB`) to get a document you can read |
+| `OMNIOPS_TRUST_PROXY` | `true` behind a proxy that sets `X-Forwarded-For` and `X-Forwarded-Proto` (set automatically on Railway) so the client address and https are seen correctly |
+| `OMNIOPS_APP_URL` | With an `https://` address cookies are always marked Secure, and it is an allowed origin for sign-in |
+
+Sign-in throttling (5 failures per account and address in 15 minutes, 15 minute lockout) is held in memory per server process. The reserved tenant `omniops-platform` holds the platform accounts; on PostgreSQL register it in `tenant_registry` like any tenant before the bootstrap runs.

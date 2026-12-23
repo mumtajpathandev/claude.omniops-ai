@@ -3,3 +3,7 @@ data
 coverage
 .git
 *.sqlite
+
+docs/test-accounts.md
+data/
+.sample/

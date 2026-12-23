@@ -1,0 +1,10 @@
+{
+  "name": "@omniops/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "OmniOps AI web app: a dependency-free signed-in front end served by the API at /",
+  "scripts": {
+    "build": "node build.mjs"
+  }
+}

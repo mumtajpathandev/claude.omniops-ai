@@ -7,6 +7,7 @@ import { rmSync } from 'node:fs';
 import { buildRouter, selectBackend } from '../apps/api/src/storage/select.ts';
 import { ensureRegistered } from '../apps/api/src/tenancy.ts';
 import { loadSample, unloadSample, SAMPLE_TENANT } from '../apps/api/src/sample.ts';
+import { loadLiveSample, unloadLiveSample } from '../apps/api/src/live-sample.ts';
 import { DEMO_NAME, removeDemoTenant, seedDemoTenant } from './sample-tenant.ts';
 
 const arg = (process.argv[2] ?? 'true').toLowerCase();
@@ -22,12 +23,13 @@ await ensureRegistered(router, SAMPLE_TENANT, 'sample-data'); // a development t
 const acme = await router.forTenant(SAMPLE_TENANT);
 if (arg === 'true') {
   console.log(`Loaded sample data into ${choice.label}: ${(await loadSample(acme, Date.now())).rows} rows.`);
+  console.log((await loadLiveSample(acme, Date.now())) ? 'Loaded the live SAMPLE records (systems, initiatives, teams, people, commitments) into tenant acme.' : 'The live SAMPLE records were already loaded.');
   const r = await seedDemoTenant({ router, outDir: `${outDir}/acme-demo`, log: (l) => console.log(`  ${l}`) });
   console.log(`Loaded ${DEMO_NAME}: ${r.people} sign-in people, ${r.types} types, ${r.uploads.length} uploads, ${Object.entries(r.assets).map(([k, n]) => `${n} ${k}`).join(', ')}.`);
   console.log(`CSV files and evidence summary are in ${r.outDir}.`);
   console.log(`\n${r.digest}`);
 } else {
-  const rows = (await unloadSample(acme)).rows + (await removeDemoTenant(router));
+  const rows = (await unloadSample(acme)).rows + (await unloadLiveSample(acme)) + (await removeDemoTenant(router));
   rmSync(outDir, { recursive: true, force: true });
   console.log(`Removed sample data from ${choice.label}: ${rows} rows, and the ${outDir} folder.`);
 }
