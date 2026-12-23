@@ -10,3 +10,5 @@
 - [Roles per tenant](roles.md)
 - [Deploying the API test environment on Railway](deployment.md)
 - [The database: pooled, dedicated, partitions and routing](database.md)
+- [One-step Docker install](docker-install.md)
+- [API contract for the web app](api-contract.md)

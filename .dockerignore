@@ -7,3 +7,9 @@ coverage
 docs/test-accounts.md
 data/
 .sample/
+
+.env
+omniops-admin-credentials.txt
+test-accounts.md
+install.*
+docker-compose.yml

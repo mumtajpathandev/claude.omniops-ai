@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Document** | OmniOps AI Master Product Requirements Document (living master) |
-| **Version** | 5.0-draft.14 |
+| **Version** | 5.0-draft.15 |
 | **Status** | Draft for review — not yet approved |
 | **Date** | 23 December 2026 |
 | **Owners** | TBD (product, architecture, governance) |
@@ -783,6 +783,7 @@ The prototype stays as the offline sample preview. The product is a signed-in we
 | APP-020 | **Trends.** `GET /v1/trends` computes monthly series from the tenant's own records (verified saving, initiatives started, changes in the audit trail); with no history it returns an empty list and says so (TRD-001 to TRD-010, PRN-002). | NEW |
 | APP-021 | **Audit.** Every change made through these routes writes an audit entry naming the person, the action and the target (SEC-006). | NEW |
 | APP-022 | **Tenant isolation.** Every live route reads and writes only through the storage of the signed-in person's own tenant (ARC-017, DBR-004); another tenant's record is simply not found. | NEW |
+| APP-023 | **One-step Docker install.** `install.sh` (Linux, macOS) and `install.cmd` / `install.ps1` (Windows) check that Docker is running, create `.env` with random secrets (session secret, first OmniOps administrator with a generated password written only to a git-ignored file and never printed), build and start `docker-compose.yml` (one container, SQLite on a named volume, health check, unprivileged user), wait for the health route and print the address. Options: sample tenant and test accounts for evaluation only (`--demo`, SEC-015), port, administrator email, stop, and reset that deletes data only after typing `delete`. Running again keeps `.env` and data. Documented in `docs/docker-install.md`. | APP-001, SEC-015 |
 
 ## 7. AI engineering review and recommendations
 
@@ -1548,6 +1549,7 @@ On 7 Dec 2026 the product owner asked that decisions be taken wherever needed an
 | 5.0-draft.12 | 8 Dec 2026 | Draft | Two audiences: Operator console for OmniOps staff with separate platform roles and sign-in (PLT-001 to 030, DEC-39); Commercial screens: plans, hosting choice priced, signups and requests, subscriptions, onboarding and offboarding, support, marketing content with claim rules (COM-001 to 040, DEC-41, DEC-42); database partitioned by tenant with a registry and router and an optional dedicated database (DBR-001 to 022, NFR-016, NFR-017, DEC-40); Licences and Renew or replace decision advisor with paid proof of concept and build offer (LIC-001 to 024, DEC-43); FUT-009 built |
 | 5.0-draft.13 | 11 Dec 2026 | Draft | Release 1.2 step one, the PostgreSQL cutover: the API's request handlers and the identity, SCIM, sync, scorecard and sample-data code use the asynchronous storage interface obtained once per request from the router (DBR-004, DBR-007); `DATABASE_URL` selects PostgreSQL, `OMNIOPS_DB` keeps SQLite; refusals for unknown, suspended and offboarding tenants are plain 4xx answers (DBR-006, DBR-017); DBR-021 status, section 14.1, Appendix N and 6D.1 updated |
 | 5.0-draft.14 | 23 Dec 2026 | Draft | The integrated, signed-in application: password sign-in with signed HttpOnly cookie sessions, CSRF, throttling and lockout, platform realm separation (SEC-009 to SEC-015); hosting of the web app and the offline prototype, test accounts, bootstrap administrator, tenant invitation, server-side sample data and the live tenant routes (APP-001 to APP-022, section 6J, section 15.2). |
+| 5.0-draft.15 | 23 Dec 2026 | Draft | One-step Docker install for Linux, macOS and Windows (APP-023): `docker-compose.yml`, `install.sh`, `install.cmd`, `install.ps1`, `.env.example`, health check and unprivileged user in the Dockerfile, `docs/docker-install.md` |
 
 ## Appendix A — Proposed default schedule profile (JOB-002)
 

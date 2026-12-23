@@ -7,3 +7,7 @@ data/
 
 docs/test-accounts.md
 apps/web/dist/
+
+.env
+omniops-admin-credentials.txt
+test-accounts.md
