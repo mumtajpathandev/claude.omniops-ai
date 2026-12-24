@@ -3,15 +3,27 @@
 #   install.cmd -Demo                 also loads labelled SAMPLE data and test accounts (evaluation only)
 #   install.cmd -Port 9090 -Email you@example.com
 #   install.cmd -Down | -Reset        stop (data kept) | stop and DELETE all data
-param([switch]$Demo, [int]$Port = 8080, [string]$Email = "", [switch]$Down, [switch]$Reset)
-$ErrorActionPreference = "Stop"
+param([switch]$Demo, [int]$Port = 8080, [string]$Email = "", [switch]$Down, [switch]$Reset,
+      [Parameter(ValueFromRemainingArguments = $true)] [string[]]$Rest)
+$ErrorActionPreference = "Continue"   # docker writes progress to stderr; failures are checked through exit codes below
+# Also accept the Linux-style spellings: --demo, --port 9090, --email x, --down, --reset
+for ($i = 0; $i -lt $Rest.Count; $i++) {
+  switch ($Rest[$i]) {
+    "--demo" { $Demo = [switch]$true }
+    "--down" { $Down = [switch]$true }
+    "--reset" { $Reset = [switch]$true }
+    "--port" { $i++; $Port = [int]$Rest[$i] }
+    "--email" { $i++; $Email = $Rest[$i] }
+    default { Write-Host "Unknown option: $($Rest[$i])" -ForegroundColor Red; exit 2 }
+  }
+}
+# Run a docker command quietly and report only whether it worked (docker writes errors to stderr, which must not stop the script).
+function DockerOk([string[]]$a) { $old = $ErrorActionPreference; $ErrorActionPreference = "Continue"; & docker @a *> $null; $ok = ($LASTEXITCODE -eq 0); $ErrorActionPreference = $old; return $ok }
 Set-Location -Path $PSScriptRoot
 function Fail($m) { Write-Host "Problem: $m" -ForegroundColor Red; exit 1 }
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Fail "Docker is not installed. Install Docker Desktop (https://www.docker.com/products/docker-desktop), then run this again." }
-docker info *> $null
-if ($LASTEXITCODE -ne 0) { Fail "Docker is installed but not running. Start Docker Desktop and run this again." }
-docker compose version *> $null
-if ($LASTEXITCODE -ne 0) { Fail "Docker Compose is missing. Update Docker Desktop." }
+if (-not (DockerOk @("info"))) { Fail "Docker is installed but not running. Start Docker Desktop, wait until it says 'Engine running', then run this again." }
+if (-not (DockerOk @("compose", "version"))) { Fail "Docker Compose is missing. Update Docker Desktop." }
 
 if ($Down) { docker compose down; Write-Host "Stopped. Your data is kept. Start again with install.cmd"; exit 0 }
 if ($Reset) {

@@ -1,6 +1,6 @@
 # One-step install with Docker
 
-Requirement: **Docker** (Docker Desktop on Windows or macOS, Docker Engine on Linux). Nothing else: no Node, no pnpm.
+Requirement: **Docker** (Docker Desktop on Windows or macOS, Docker Engine on Linux). On Windows or macOS start Docker Desktop first and wait until it says the engine is running. Nothing else: no Node, no pnpm.
 
 | System | Run |
 |---|---|
@@ -24,7 +24,7 @@ It checks Docker, creates `.env` with random secrets, builds the image, starts O
 | `--down` | `-Down` | Stop. Data is kept |
 | `--reset` | `-Reset` | Stop and **delete all data**, after you type `delete` |
 
-Run it again at any time: it keeps your `.env` and data and rebuilds the image from the current code. To update, pull or copy the new code, then run it again.
+Windows accepts both `-Demo` and `--demo`. Run it again at any time: it keeps your `.env` and data and rebuilds the image from the current code. To update, pull or copy the new code, then run it again.
 
 ## Where things are
 
